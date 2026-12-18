@@ -30,3 +30,27 @@ There were no failures, so no code was changed because of this set.
 
 - **All 30 uncertain positions are now compared exactly.** SPEC 1.5 answers the author's questions Q1 to Q5 (positions of E100, E103, E105/E106, E114 and E2xx: SPEC.md section 1.5, "Positions" and "Which error is first"), so `tests/test_heldout.py` treats `pos_certain: false` as decided by the SPEC text. 29 of the 30 already matched the author's reading.
 - **Amended: `bad_51_after_trailing_comma.plan`, E114 at 2:19 instead of 2:18.** Reason: SPEC.md section 1.5, "Positions": "A missing token (E114) is reported one column after the last non-blank character before any comment." In `task b 1d after a,` the missing token is the name after the comma; the last non-blank character is the comma at column 18, so the error is at column 19. The author had pointed at the comma itself and marked the column uncertain (Q4). The independent checker's reader, written by a third author, also reports 2:19. `expected.json` is unchanged; the amendment is in `AMENDMENTS` in `tests/test_heldout.py`.
+
+## Checker aligned with SPEC 1.5
+
+The independent checker (`dagproof/check.py`, its own reader `dagproof/check_reader.py`, `tests/test_check.py`) was written by another author from `SPEC.md` of commit `8f8972e` only, without seeing the solver, and integrated unchanged in `29c53fd`. Where the author decided before SPEC 1.5 existed, the checker now follows SPEC 1.5 (commit `f6c11f9`); the author's choices that SPEC leaves open were kept:
+
+- kept: a feasible schedule need not be the earliest-start one (SPEC 5 does not list it; SPEC 4.1 describes what `solve` prints);
+- kept: a `deadline` answer for a plan that also has a cycle is accepted (SPEC 5 does not require the cycle to win);
+- kept: the extra guard C125 (a "feasible" answer for a plan whose only cycles are 0-day tasks is rejected, SPEC 3.2: a cycle is infeasible);
+- kept: duplicate JSON keys are rejected (C104).
+
+## Reader disagreements
+
+`tests/test_roundtrip.py` (`ReadersAgree`) compares the solver's reader (`reader.py` + `model.py`) and the checker's reader on every hostile fixture (36), every held-out plan (118), 4 000 random byte mutations and 4 000 random token plans: same error code, line and column, or the same parsed plan (names in order, durations, `after` lists, `by`, deadline).
+
+Run against the checker's reader as received (`29c53fd`, 100 000 byte mutations, 100 000 token plans, all fixtures and held-out plans), the harness found the disagreements below. Each was decided by the SPEC text; every one was a bug in the checker's reader, none in the solver's. All are fixed in `f6c11f9`; after the fix the same 200 000 cases and all files agree. One case of each stays in `test_found_disagreements_stay_fixed`.
+
+| # | Example | Solver reader | Checker reader (as received) | Decided by | Bug in |
+|---|---|---|---|---|---|
+| D1 | `task Iw,Cq7 2d`, `task, a 1d`, `deadline, 38d`, `task a 4d,`, `... after a by, 2d`, `by 171000000001d,d` | E111 / E110 / E110 / E112 / E114 at `by,` / E112 | E112 / E111 / E112 / E114 / E112 / E113: the checker split every comma into its own token, anywhere on the line | SPEC 1.1: tokens are separated by spaces or tabs; "In the `after` list, names are separated by a comma". Outside the list a comma is part of the token, so the token is invalid | checker |
+| D2 | `task a 1d` twice, then a broken line 3 | the line error on line 3 (E110, E114, E107...) | E201 / E204 / E202 on line 2, raised while reading | SPEC 1.5, "Which error is first": all line errors, then E105, E106, E120, then E2xx | checker |
+| D3 | `task a 1d after b` / `task a 1d`; `task a 0d after a ,a_,a` | E203 at 1:17; E203 at 1:22 | E201 at 2:6; E202 at 1:25 | SPEC 1.5: "E2xx in file order"; the unknown name comes first | checker |
+| D4 | held-out `bad_73` (200 001 tasks), `bad_74` (1 000 001 dependencies) | E105 at 0:0; E106 at 0:0 | E105 at 200001:1; E106 at 4001:21 | SPEC 1.5, "Positions": E105 and E106 are whole-file errors (0:0) | checker |
+
+Found by reading SPEC 1.5 rather than by the harness (the harness compares `parse_bytes`, which already knows the size): on standard input the checker reported a line error before E104 when the error came before the 16 MiB mark; SPEC 1.5 puts E104 first. Fixed in `f6c11f9`, tested in `test_stream_e104_first`. Also from SPEC 1.5: E205 at column 1, not at the column of an indented `deadline` keyword (D2-type cases did not reach it because E205 needs two clean `deadline` lines).

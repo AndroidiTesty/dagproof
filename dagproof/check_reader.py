@@ -83,25 +83,16 @@ def _byte_level(raw, lineno, final_no_lf):
     return text
 
 
+_WORD_RE = re.compile(r"[^ \t]+")
+
+
 def _lex(text):
     """Words separated by spaces/tabs, up to a comment: list of (word, col), end column."""
-    words = []
-    n = len(text)
-    i = 0
-    end_col = 1
-    while i < n:
-        c = text[i]
-        if c == "#":
-            break
-        if c == " " or c == "\t":
-            i += 1
-            continue
-        j = i
-        while j < n and text[j] not in " \t#":
-            j += 1
-        words.append((text[i:j], i + 1))
-        i = j
-        end_col = j + 1
+    hash_at = text.find("#")
+    if hash_at >= 0:
+        text = text[:hash_at]
+    words = [(m.group(), m.start() + 1) for m in _WORD_RE.finditer(text)]
+    end_col = words[-1][1] + len(words[-1][0]) if words else 1
     return words, end_col
 
 

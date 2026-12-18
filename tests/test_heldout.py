@@ -103,9 +103,25 @@ def plan_path(name):
     return GeneratedSet.path(name)
 
 
+_SOLVED = {}
+
+
+def solved(name):
+    """`solve` on one held-out plan, run once per test process (the large
+    plans take seconds; tests/test_roundtrip.py checks the same answers)."""
+    if name not in _SOLVED:
+        _SOLVED[name] = run(["solve", plan_path(name)])
+    return _SOLVED[name]
+
+
+def clear_cache():
+    _SOLVED.clear()
+    GeneratedSet.cleanup()
+
+
 def compare(name, exp):
     """List of differences between `solve` on one plan and its expectation."""
-    r = run(["solve", plan_path(name)])
+    r = solved(name)
     diffs = []
     if r.code != exp["exit"]:
         got = ""
@@ -131,11 +147,12 @@ def compare(name, exp):
     return diffs
 
 
-class Sealed(unittest.TestCase):
-    @classmethod
-    def tearDownClass(cls):
-        GeneratedSet.cleanup()
+# The generated set and the solve results are kept for the whole test run
+# (tests/test_roundtrip.py reuses them and clears them in tearDownModule);
+# TemporaryDirectory removes the directory at exit in any case.
 
+
+class Sealed(unittest.TestCase):
     def test_committed_files_match_sealed(self):
         hashes = sealed_hashes()
         self.assertEqual(len([n for n in hashes if n.endswith(".plan")]), 118)
@@ -172,10 +189,6 @@ class Sealed(unittest.TestCase):
 
 
 class Solve(unittest.TestCase):
-    @classmethod
-    def tearDownClass(cls):
-        GeneratedSet.cleanup()
-
     def test_every_plan(self):
         for name, exp in sorted(expectations().items()):
             with self.subTest(name=name):
@@ -187,7 +200,7 @@ class Solve(unittest.TestCase):
         self.assertEqual(len(good), 10)
         for name in good:
             with self.subTest(name=name):
-                self.assertNotEqual(run(["solve", plan_path(name)]).code, 2)
+                self.assertNotEqual(solved(name).code, 2)
 
 
 def report():
@@ -199,7 +212,7 @@ def report():
             failed += 1
             print("FAIL", name, "; ".join(diffs))
     print("%d/%d passed" % (len(exp) - failed, len(exp)))
-    GeneratedSet.cleanup()
+    clear_cache()
 
 
 if __name__ == "__main__":
