@@ -127,7 +127,7 @@ A task that depends on itself (`task a 1d after a`) is **not** an error: it is a
 {
   "dagproof": 1,
   "status": "feasible",
-  "makespan": 22,
+  "makespan": 19,
   "schedule": {"design": [0, 5], "build": [5, 15], "docs": [5, 8], "test": [15, 19], "release": [19, 19]},
   "critical_path": ["design", "build", "test", "release"]
 }
