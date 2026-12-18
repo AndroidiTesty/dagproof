@@ -57,7 +57,7 @@ task release 0d after test
 | number of dependencies (all `after` entries together) | 1 000 000 | E106 |
 | any duration | 1 000 000 000 days | E113 |
 
-### 1.5 Clarifications (added 18 Dec, before any implementation code; answers questions raised by the held-out and checker authors, changes no earlier rule)
+### 1.5 Clarifications (added 18 Dec, before the first implementation commit; answers questions raised by the held-out and checker authors, changes no earlier rule)
 
 - Only ASCII space (U+0020) and tab (U+0009) separate tokens; only LF and CRLF end a line; only ASCII `0`–`9` are digits. Other Unicode spaces, line separators or digits are ordinary characters inside a token, so they make the token invalid (E110, E111 or E112).
 - Spaces and tabs before the first token and after the last one are allowed (indentation is fine).
