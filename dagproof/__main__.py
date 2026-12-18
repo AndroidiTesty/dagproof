@@ -86,11 +86,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None):
     """Run the CLI. Streams are binary. Returns the exit code."""
     if argv is None:
         argv = sys.argv[1:]
-    stdin = stdin if stdin is not None else sys.stdin.buffer
-    stdout = stdout if stdout is not None else sys.stdout.buffer
     stderr = stderr if stderr is not None else sys.stderr.buffer
     ctx = {"path": "dagproof"}
     try:
+        # inside the try: a missing standard stream must not give a traceback
+        stdin = stdin if stdin is not None else sys.stdin.buffer
+        stdout = stdout if stdout is not None else sys.stdout.buffer
         return run(list(argv), stdin, stdout, stderr, ctx)
     except PlanError as err:
         _write(stderr, err.format(ctx["path"]) + "\n")
