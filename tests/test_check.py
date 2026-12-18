@@ -441,7 +441,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli(["check", os.path.join(self.dir.name, "nope"), p])[0], 3)
         self.assertEqual(self.run_cli(["check", p, self.f("a", "{not json")])[0], 3)
         self.assertEqual(self.run_cli(["check", p, self.f("a", '{"x": NaN}')])[0], 3)
-        self.assertEqual(self.run_cli(["check", p, self.f("a", "[" * 100000)])[0], 3)
+        self.assertEqual(self.run_cli(["check", p, self.f("a", "[" * 100000)])[0], 3)   # unclosed
         self.assertEqual(self.run_cli(["check", p, self.f("a", b"\xff{}")])[0], 3)
 
     def test_long_integers_are_invalid_answers_not_usage_errors(self):
@@ -461,6 +461,72 @@ class Cli(unittest.TestCase):
         # a long integer under a key the answer does not use is ignored
         a = self.f("a", text[:-1] + ', "note": ' + "7" * 5000 + "}")
         self.assertEqual(self.run_cli(["check", p, a]), (0, ""))
+
+    def test_deep_nesting_is_an_invalid_answer_not_a_usage_error(self):
+        # judge run 2, D1: valid JSON nested 3000 deep (under an ignored key) or
+        # 100000 deep (not an object) gave exit 3 "not valid JSON" because
+        # Python's recursion limit decided. SPEC 5.1: over 512 levels is C107, exit 1.
+        p = self.f("p", SAMPLE)
+        text = json.dumps(GOOD)
+        for depth in (2, C.MAX_ANSWER_DEPTH - 1):   # under the limit: ignored key, accepted
+            a = self.f("a", text[:-1] + ', "note": ' + "[" * depth + "]" * depth + "}")
+            with self.subTest(depth=depth):
+                self.assertEqual(self.run_cli(["check", p, a]), (0, ""))
+        deep = [text[:-1] + ', "note": ' + "[" * 3000 + "]" * 3000 + "}",
+                "[" * 100000 + "]" * 100000,
+                text[:-1] + ', "n": ' + '{"k": ' * 2000 + '"x"' + "}" * 2000 + "}",
+                text[:-1] + ', "n": "' + "[" * 3000 + '"}']        # brackets in a string
+        for i, t in enumerate(deep):
+            with self.subTest(case=i):
+                code, err = self.run_cli(["check", p, self.f("a", t)])
+                if i == 3:
+                    self.assertEqual((code, err), (0, ""))
+                else:
+                    self.assertEqual(code, 1, err)
+                    self.assertTrue(err.startswith("C107 "), err)
+        # deep but not JSON stays a usage error (exit 3)
+        for t in ("[" * 100000, "[" * 3000 + "]" * 2999, "[" * 3000 + "NaN" + "]" * 3000,
+                  "[" * 600 + "1,]" + "]" * 599, '{"a": ' * 600 + "1" + "}" * 600 + "x"):
+            with self.subTest(bad=t[-12:]):
+                code, err = self.run_cli(["check", p, self.f("a", t)])
+                self.assertEqual(code, 3, err)
+
+    def test_valid_json_check_agrees_with_json_module(self):
+        # the iterative validator used for deep answers, against json.loads on
+        # shallow texts (where json.loads is the reference)
+        good = ['{}', '[]', '[1, -0, 2.5e3, "a\\u00e9\\n", true, false, null]',
+                '{"a": {"b": [1, {"c": []}]}}', ' \r\n\t{"x" : 1 } ', '"s"', '0']
+        bad = ['', '{', '{"a"}', '{"a":}', '[1,]', '[,1]', '{"a":1,}', '01', '1.', '.5',
+               '"\x01"', '"\\x"', 'NaN', '[Infinity]', '{"a":1}}', '{} {}', "'a'", '[1 2]',
+               '{1: 2}', '-', 'tru']
+        for t in good:
+            with self.subTest(good=t):
+                json.loads(t)
+                self.assertTrue(C._is_valid_json(t))
+        for t in bad:
+            with self.subTest(bad=t):
+                self.assertFalse(C._is_valid_json(t))
+
+    def test_answer_file_size_cap(self):
+        # judge run 2, D6: the answer was read whole whatever its size. SPEC 5.1:
+        # over 64 MiB is C106, exit 1; the plan is still read first.
+        p = self.f("p", SAMPLE)
+        text = json.dumps(GOOD)
+        pad = C.MAX_ANSWER_BYTES - len(text)
+        a = self.f("a", text[:-1] + " " * pad + "}")          # exactly at the cap
+        self.assertEqual(self.run_cli(["check", p, a]), (0, ""))
+        a = self.f("a", text[:-1] + " " * (pad + 1) + "}")    # one byte over
+        code, err = self.run_cli(["check", p, a])
+        self.assertEqual(code, 1, err)
+        self.assertTrue(err.startswith("C106 "), err)
+        broken = self.f("b", b"task a 1d\ntask a 1d\n")
+        self.assertEqual(self.run_cli(["check", broken, a])[0], 2)
+        # a 200 000-task answer with 64-character names fits comfortably
+        name = lambda i: "t%063d" % i
+        big = {"dagproof": 1, "status": "feasible", "makespan": 2 * 10 ** 14,
+               "schedule": {name(i): [10 ** 14, 10 ** 14 + 999999999] for i in range(200000)},
+               "critical_path": [name(i) for i in range(200000)]}
+        self.assertLess(len(json.dumps(big, indent=2)), C.MAX_ANSWER_BYTES // 1.5)
 
     def test_internal_error_no_traceback(self):
         orig = C.check

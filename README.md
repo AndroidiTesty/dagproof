@@ -62,7 +62,7 @@ A plan can also come from standard input: `python -m dagproof -`. The program ne
 - No fractional durations, no uncertainty estimates.
 - It does not guess. A typo in a dependency (E203), a task defined twice (E201), two names that differ only in case (E204) or two `deadline` lines (E205) stop it with an error instead of a schedule.
 - Hard input limits: file 16 MiB, line 4096 characters, 200 000 tasks, 1 000 000 dependencies, any duration 1 000 000 000 days ([SPEC.md](SPEC.md) 1.4). Over a limit it stops with an error.
-- `check` reads the answer file whole; SPEC sets size limits for plans only, not for answers.
+- Answer limits for `check`: 64 MiB and 512 levels of JSON nesting; over either the answer is invalid (C106, C107, exit 1), never "not JSON" ([SPEC.md](SPEC.md) 5.1).
 
 ## Input format
 

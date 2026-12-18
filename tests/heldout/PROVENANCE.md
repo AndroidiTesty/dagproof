@@ -127,3 +127,11 @@ Worst-case timings after the change, `python -m dagproof` as a separate process,
 | 200 000-task chain, durations 10^9 (round 2 `s41`) | `solve` / `check` | 0 / 0 | 3.4 s / 5.5 s |
 
 The slowest legal input is now the largest plan, not empty lines.
+
+
+## Judge run 2 (found by judge run 2)
+
+A second fresh judge run cloned `a7cb595` and scored it 81/100 (68 inputs, 30 of them forged or hostile answers). Each finding below was fixed with a regression test.
+
+- **Deep JSON leaked into the exit code** (found by judge run 2): a valid answer with 3000 levels of `[]` under an ignored key, and a 100000-deep array, gave exit 3 "not valid JSON" (Python's recursion limit). Now JSON over 512 levels is checked by an iterative validator: valid is C107 (exit 1), not JSON stays exit 3. SPEC 5.1 "Limits of the answer file"; `tests.test_check.Cli.test_deep_nesting_is_an_invalid_answer_not_a_usage_error`, `test_valid_json_check_agrees_with_json_module`.
+- **Unbounded answer size** (found by judge run 2): the answer was read whole. Now at most 64 MiB + 1 byte is read; over 64 MiB is C106 (exit 1). `tests.test_check.Cli.test_answer_file_size_cap`.

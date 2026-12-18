@@ -15,6 +15,8 @@ Failure codes (one per distinct condition):
   C103 "status" is missing or is not "feasible" / "infeasible"
   C104 a duplicate key in the top-level object or in "schedule"
   C105 a number has more than 20 digits (valid JSON, but no valid value is that large)
+  C106 the answer file is larger than 64 MiB (SPEC 5.1, added after judge run 2)
+  C107 the answer nests deeper than 512 levels (SPEC 5.1, added after judge run 2)
  feasible
   C110 "schedule" is missing or not an object
   C111 a plan task is missing from "schedule"
@@ -69,6 +71,7 @@ Decisions where SPEC section 5 leaves room:
 
 import json
 import os
+import re
 
 from . import check_reader as _plan
 
@@ -123,13 +126,103 @@ def _parse_int(s):
     return int(s)
 
 
+# (SPEC 5.1, added after judge run 2) Limits of the answer file. They are
+# limits of this checker, not of JSON, so going over one is an invalid answer
+# (exit 1, C106 / C107), never "not valid JSON" (exit 3): Python's recursion
+# limit must not decide the exit code. The largest answer `solve` can print
+# (200 000 tasks with 64-character names, 15-digit numbers, a critical path
+# through every task) is about 36 MB.
+MAX_ANSWER_BYTES = 64 * 1024 * 1024
+MAX_ANSWER_DEPTH = 512      # a valid answer nests 3 deep; json recursion stays far away
+
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+_BRACKET = re.compile(r"[\[\]{}]")
+
+
+def _max_depth(text):
+    """Deepest nesting of [ and { outside strings, without recursion.
+    Only an estimate for text that is not valid JSON (json.loads decides that)."""
+    if text.count("[") + text.count("{") <= MAX_ANSWER_DEPTH:
+        return 0
+    depth = best = 0
+    for ch in _BRACKET.findall(_STRING.sub("", text)):
+        if ch == "[" or ch == "{":
+            depth += 1
+            if depth > best:
+                best = depth
+        else:
+            depth -= 1
+    return best
+
+
+_TOKEN = re.compile(r'[ \t\r\n]*(?:("(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*")'
+                    r'|(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)'
+                    r'|(true|false|null)|([\[\]{}:,]))')
+
+
+def _is_valid_json(text):
+    """Iterative JSON syntax check (RFC 8259, no NaN/Infinity), any depth.
+    Used only for text nested deeper than MAX_ANSWER_DEPTH, to tell a deep but
+    valid answer (C107, exit 1) from text that is not JSON (exit 3)."""
+    stack = []          # "[" or "{"
+    expect = "value"    # value | value_or_close | key | key_or_close | colon | comma_or_close | end
+    pos, n = 0, len(text)
+    while True:
+        m = _TOKEN.match(text, pos)
+        if m is None:
+            return expect == "end" and text[pos:].strip(" \t\r\n") == ""
+        pos = m.end()
+        s, num, lit, p = m.groups()
+        if expect == "end":
+            return False
+        if expect in ("value", "value_or_close"):
+            if s is not None or num is not None or lit is not None:
+                expect = "comma_or_close" if stack else "end"
+            elif p in "[{":
+                stack.append(p)
+                expect = "value_or_close" if p == "[" else "key_or_close"
+            elif p == "]" and expect == "value_or_close":
+                stack.pop()
+                expect = "comma_or_close" if stack else "end"
+            else:
+                return False
+        elif expect in ("key", "key_or_close"):
+            if s is not None:
+                expect = "colon"
+            elif p == "}" and expect == "key_or_close":
+                stack.pop()
+                expect = "comma_or_close" if stack else "end"
+            else:
+                return False
+        elif expect == "colon":
+            if p != ":":
+                return False
+            expect = "value"
+        else:  # comma_or_close
+            if p == ",":
+                expect = "value" if stack[-1] == "[" else "key"
+            elif p is not None and p in "]}" and {"]": "[", "}": "{"}[p] == stack[-1]:
+                stack.pop()
+                expect = "comma_or_close" if stack else "end"
+            else:
+                return False
+
+
 def load_answer(text):
-    """Strict JSON load: keeps duplicate-key info, rejects NaN/Infinity. Raises ValueError."""
+    """Strict JSON load: keeps duplicate-key info, rejects NaN/Infinity.
+    Raises ValueError for text that is not JSON, CheckFail(C107) for valid
+    JSON nested deeper than MAX_ANSWER_DEPTH."""
+    if _max_depth(text) > MAX_ANSWER_DEPTH:
+        if _is_valid_json(text):
+            _fail("C107", f"the answer nests deeper than {MAX_ANSWER_DEPTH} levels")
+        raise ValueError("not valid JSON")
     try:
         return json.loads(text, object_pairs_hook=_pairs_hook, parse_constant=_no_constant,
                           parse_int=_parse_int)
-    except RecursionError:
-        raise ValueError("JSON nested too deeply")
+    except RecursionError:   # the estimate above was fooled by text that is not JSON
+        if _is_valid_json(text):
+            _fail("C107", f"the answer nests deeper than {MAX_ANSWER_DEPTH} levels")
+        raise ValueError("not valid JSON")
 
 
 def _is_int(x):
@@ -353,16 +446,29 @@ def _usage(stderr, message):
 
 
 def _cannot_read(what, path, e):
+    """`cannot read <path>: <reason>`, the same words as solve (judge run 2:
+    no Python exception names). `what` is kept for the caller's readability."""
     if isinstance(e, FileNotFoundError):
-        return f"file not found: {path}"
-    return f"cannot read {what} {path}: {e.__class__.__name__}"
+        reason = "file not found"
+    elif isinstance(e, IsADirectoryError) or (path != "-" and os.path.isdir(path)):
+        reason = "is a directory"
+    elif isinstance(e, PermissionError):
+        reason = "permission denied"
+    elif isinstance(e, ValueError):
+        reason = "invalid path"
+    else:
+        reason = "read error"
+    return f"cannot read {path}: {reason}"
 
 
 def _read_bytes(path, stdin):
+    """At most one byte over MAX_ANSWER_BYTES: a larger file is never read whole."""
     if path == "-":
-        return stdin.read()
+        return stdin.read(MAX_ANSWER_BYTES + 1)
+    if os.path.isdir(path):
+        raise IsADirectoryError(path)
     with open(path, "rb") as fp:
-        return fp.read()
+        return fp.read(MAX_ANSWER_BYTES + 1)
 
 
 def cli(plan_path, ans_path, stdin, stderr):
@@ -401,11 +507,13 @@ def cli(plan_path, ans_path, stdin, stderr):
         if plan_fp is not None:
             plan_fp.close()
     try:
-        text = ans_bytes.decode("utf-8-sig")
-        answer = load_answer(text)
-    except ValueError as e:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
-        return _usage(stderr, f"answer is not valid JSON: {e}")
-    try:
+        if len(ans_bytes) > MAX_ANSWER_BYTES:
+            _fail("C106", "the answer file is larger than 64 MiB")
+        try:
+            text = ans_bytes.decode("utf-8-sig")
+            answer = load_answer(text)
+        except ValueError as e:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
+            return _usage(stderr, f"answer is not valid JSON: {e}")
         check(plan, answer)
     except CheckFail as e:
         _err(stderr, f"{e.code} {e.message}")
