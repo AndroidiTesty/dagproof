@@ -63,6 +63,7 @@ task release 0d after test
 - Spaces and tabs before the first token and after the last one are allowed (indentation is fine).
 - Keywords are not reserved. Where a name is expected, any word that matches the name pattern is a name (`task deadline 3d` defines a task called `deadline`). The token right after `after` or after a comma is always a name; after a name in the `after` list, `by` starts the `by` part.
 - Positions: E100 is reported at the line of the first invalid byte, column = number of valid characters before it on that line + 1. E103 at column 4097. E104, E105, E106 and E120 are whole-file errors (0:0); E106 counts `after` entries as written, duplicates included. A missing token (E114) is reported one column after the last non-blank character before any comment. E201 and E204 are reported at the later definition, column of the name; E202 at the repeated name; E203 at the unknown name; E205 at the later `deadline` line, column 1. A duration with a leading zero is E112 even if it is also too large.
+- On one line, text errors (E100, E101, E102, E103, E107) win over syntax errors (E110–E114) on that line, whatever their columns; among text errors the smaller column wins.
 - Which error is first: E104 (checked before reading), then errors found line by line in file order (all E1xx except E104, E105, E106, E120), then E105, E106, E120, then E2xx in file order.
 
 ## 2. Commands and exit codes
