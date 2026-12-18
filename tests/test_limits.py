@@ -11,7 +11,9 @@ import sys
 import time
 import unittest
 
-from tests.helpers import EXAMPLES, solve_bytes
+from unittest import mock
+
+from tests.helpers import EXAMPLES, SLOW, run, solve_bytes
 from tests.verifier import parse_simple, verify
 
 sys.path.insert(0, EXAMPLES)
@@ -113,10 +115,6 @@ class DependencyLimit(unittest.TestCase):
         self.assertEqual((r.code, r.error), (2, ("E106", 0, 0)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class LineCount(unittest.TestCase):
     """Many lines with nothing to read (judge run 1: a 16 MiB file of empty
     lines took 28 s in solve and 39-44 s in check, one Python step per line).
@@ -156,3 +154,148 @@ class LineCount(unittest.TestCase):
                     TIMES["%s (%s)" % (label, who)] = took
                     self.assertEqual(got, want)
                     self.assertLess(took, self.BOUND)
+
+
+def both_readers():
+    from dagproof import check_reader, model
+    from dagproof.errors import PlanError
+    return (("solve", model.load, PlanError),
+            ("check", check_reader.parse_bytes, check_reader.PlanError))
+
+
+def read_error(read, error, data):
+    try:
+        read(data)
+        return None
+    except error as e:
+        return (e.code, e.line, e.col)
+
+
+class OverLimit(unittest.TestCase):
+    """Files over the task or dependency limit (judge run 2: a 16 MiB file of
+    932 067 `task a 0d after b` lines ending in an error took 6.7 s in solve
+    and 12.7 s in check). Both readers now classify each distinct line once;
+    line errors still come before E105 and E106 (SPEC 1.5)."""
+
+    BOUND = 3.0
+    LINE = b"task a 0d after b\n"
+
+    def test_16_mib_over_the_task_limit_fails_fast(self):
+        import tempfile
+        mib = 16 * 1024 * 1024
+        n = (mib - 4) // len(self.LINE)
+        same = self.LINE * n + b"bad\n"
+        cases = [("same lines", same, ("E110", n + 1, 1))]
+        if SLOW:   # about 2 s per command: every line distinct, so every line is matched
+            unique = b"".join(b"task t%d 0d after b\n" % i for i in range(700_000))
+            unique = unique[:unique.rfind(b"\n", 0, mib - 4) + 1]
+            cases.append(("distinct lines", unique + b"bad\n",
+                          ("E110", unique.count(b"\n") + 1, 1)))
+        with tempfile.TemporaryDirectory() as d:
+            ans = os.path.join(d, "a.json")
+            with open(ans, "w") as f:
+                f.write("{}")
+            for label, data, want in cases:
+                self.assertLessEqual(len(data), mib)
+                plan = os.path.join(d, "p.plan")
+                with open(plan, "wb") as f:
+                    f.write(data)
+                for cmd in (["solve", plan], ["check", plan, ans]):
+                    with self.subTest(case=label, cmd=cmd[0]):
+                        t = time.perf_counter()
+                        r = run(cmd)
+                        took = time.perf_counter() - t
+                        TIMES["16 MiB over limit, %s (%s)" % (label, cmd[0])] = took
+                        self.assertEqual((r.code, r.error), (2, want))
+                        self.assertLess(took, self.BOUND)
+
+    def cases(self):
+        n = 200_001
+        base = self.LINE * n
+        deps = b"".join(b"task x%d 1d after %s\n" % (i, b",".join(b"b%d" % k for k in range(600)))
+                        for i in range(1700))                       # 1 020 000 deps
+        mid = len(self.LINE) * 100_000
+        return [
+            ("just over", base, ("E105", 0, 0)),
+            ("error at the end", base + b"bad\n", ("E110", n + 1, 1)),
+            ("error at the end, no LF", base + b"task", ("E114", n + 1, 5)),
+            ("error early", b"task x 05d\n" + base, ("E112", 1, 8)),
+            ("lone CR in the middle", base[:mid] + b"task a 0d\rx\n" + base[mid:],
+             ("E102", 100_001, 10)),
+            ("CR at the very end", base + b"task a 0d\r", ("E102", n + 1, 10)),
+            ("long blank line", base + b" " * 4097 + b"\n", ("E103", n + 1, 4097)),
+            ("4096 spaces is fine", base + b" " * 4096 + b"\n", ("E105", 0, 0)),
+            ("BOM at start, BOM later", b"\xef\xbb\xbf" + base + b"# \xef\xbb\xbf\n",
+             ("E107", n + 1, 3)),
+            ("non-ASCII comments are fine", base + "# é\n".encode() * 3, ("E105", 0, 0)),
+            ("non-ASCII then error", base + "# é\n".encode() + b"task a 0d by\n",
+             ("E114", n + 2, 13)),
+            ("CRLF", base.replace(b"\n", b"\r\n"), ("E105", 0, 0)),
+            ("dependencies over", deps, ("E106", 0, 0)),
+            ("dependencies over, then tasks over", deps + base, ("E105", 0, 0)),
+            ("deps over, invalid UTF-8 later", deps + b"task a\xff 1d\n", ("E100", 1701, 7)),
+            ("keyword names", b"task after 1d after by by 5d\n" * n, ("E105", 0, 0)),
+            ("name of 65 characters", base + b"task " + b"a" * 65 + b" 1d\n", ("E111", n + 1, 6)),
+            ("duration over 10^9", base + b"task a 1000000001d\n", ("E113", n + 1, 8)),
+            ("10^9 is fine", base + b"task a 1000000000d by 1000000000d\n", ("E105", 0, 0)),
+            ("comma names glued", base + b"task a 1d after b,,c\n", ("E114", n + 1, 19)),
+        ]
+
+    def test_over_limit_errors_in_both_readers(self):
+        for label, data, want in self.cases():
+            for who, read, error in both_readers():
+                with self.subTest(case=label, reader=who):
+                    self.assertEqual(read_error(read, error, data), want)
+
+    def test_plan_that_only_looks_over_the_limit_is_read_normally(self):
+        # many names containing "task": the quick estimate says "maybe over",
+        # the count says no, and the plan is read and solved as usual
+        data = b"".join(b"task tasktask%dtask 0d\n" % i for i in range(51_000))
+        for who, read, error in both_readers():
+            with self.subTest(reader=who):
+                self.assertIsNone(read_error(read, error, data))
+
+    def test_shortcut_on_random_mutations_with_small_limits(self):
+        # the same logic with limits of 3 tasks and 4 dependencies, on the
+        # 4000 byte mutations of tests/test_roundtrip.py: both shortcuts agree
+        # with each other, and a line error they report is the one the normal
+        # line-by-line readers report
+        from dagproof import check_reader, reader
+        from tests.test_roundtrip import byte_mutation, checker_view, solver_view
+        fired = 0
+        for seed in range(4000):
+            data = byte_mutation(seed)
+            if len(data) > check_reader.MAX_FILE:
+                continue
+            a = reader.over_limit_error(data, 3, 4)
+            a = None if a is None else (a.code, a.line, a.col)
+            start = 3 if data.startswith(b"\xef\xbb\xbf") else 0
+            try:
+                check_reader._over_limit_prepass(data, start, 3, 4)
+                b = None
+            except check_reader.PlanError as e:
+                b = (e.code, e.line, e.col)
+            with self.subTest(seed=seed):
+                self.assertEqual(a, b, data)
+                if a is not None:
+                    fired += 1
+                    if a[0] not in ("E105", "E106"):
+                        self.assertEqual(("error",) + a, solver_view(data))
+                        self.assertEqual(("error",) + a, checker_view(data))
+        self.assertGreater(fired, 500)
+
+    @unittest.skipUnless(SLOW, "reads every case again line by line; set DAGPROOF_SLOW=1")
+    def test_over_limit_shortcut_agrees_with_line_by_line_reading(self):
+        from dagproof import check_reader, reader
+        for label, data, want in self.cases():
+            for who, read, error in both_readers():
+                with self.subTest(case=label, reader=who):
+                    with mock.patch.object(reader, "over_limit_error", return_value=None), \
+                            mock.patch("dagproof.model.over_limit_error", return_value=None), \
+                            mock.patch.object(check_reader, "_over_limit_prepass",
+                                              return_value=None):
+                        self.assertEqual(read_error(read, error, data), want)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,7 +6,7 @@ checks E201-E205, of which the one at the earliest (line, column) wins.
 """
 
 from .errors import PlanError
-from .reader import Deadline, statements
+from .reader import Deadline, over_limit_error, statements
 
 MAX_TASKS = 200_000
 MAX_DEPS = 1_000_000
@@ -41,6 +41,9 @@ class Plan:
 
 def load(data):
     """Raw bytes of a plan file to a Plan. Raises PlanError."""
+    err = over_limit_error(data)     # judge run 2: an over-limit file fails fast
+    if err is not None:
+        raise err
     return build(statements(data))
 
 

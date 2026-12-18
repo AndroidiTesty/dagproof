@@ -3,7 +3,7 @@
 The checker's own reader, written by the checker author from SPEC.md only and
 kept separate from dagproof/reader.py on purpose: two readers written apart
 are compared on every hostile fixture and on random byte mutations
-(tests/test_check.py, ReadersAgree).
+(tests/test_roundtrip.py, ReadersAgree).
 
 parse_bytes(data) / parse_stream(fp) / parse_path(path) -> (tasks, deadline)
     tasks:    {name: (duration, [deps in file order], by_or_None)}  (insertion = definition order)
@@ -279,6 +279,60 @@ def _line_start(data, i):
     return data.rfind(b"\n", 0, i) + 1
 
 
+# (judge run 2) A file with more task or dependency entries than the limits
+# is E105 or E106 unless some line holds a line error, which comes first
+# (SPEC 1.5). Reading every line of such a file the normal way took 12.7 s for
+# 16 MiB. _over_limit_prepass decides it in bulk instead: every distinct line
+# is matched once against _OK_LINE, which accepts only lines that certainly
+# hold no line error (blank, a comment, or a well-formed ASCII statement);
+# the other lines go through the normal reader in file order, and the task
+# and dependency counts come from the matches.
+_ON = rb"[A-Za-z_][A-Za-z0-9_-]{0,63}"
+_OD = rb"(?:1000000000|0|[1-9][0-9]{0,8})d"
+_OK_LINE = re.compile(
+    rb"[ \t]*(?:(?P<task>task)[ \t]+%s[ \t]+%s"
+    rb"(?:[ \t]+after[ \t]+(?P<deps>%s(?:[ \t]*,[ \t]*%s)*))?(?:[ \t]+by[ \t]+%s)?"
+    rb"|deadline[ \t]+%s)?[ \t]*(?:#[\x01-\x0c\x0e-\x7f]*)?\r?" % (_ON, _OD, _ON, _ON, _OD, _OD))
+
+
+def _over_limit_prepass(data, start, max_tasks=MAX_TASKS, max_deps=MAX_DEPS):
+    """None if the plan is within the limits (read it normally); otherwise
+    raises its first error: a line error, else E105 or E106. The limits are
+    parameters only so that tests can try it on small files."""
+    if (data.count(b"task", start) <= max_tasks
+            and data.count(b",", start) + data.count(b"after", start) <= max_deps):
+        return None                       # cannot be over a limit
+    lines = data[start:].split(b"\n")
+    tail = lines.pop()                    # the piece after the last LF ("" if none)
+    from collections import Counter
+    count = Counter(lines)
+    tasks = deps = 0
+    odd = set()
+    for line, k in count.items():
+        m = _OK_LINE.fullmatch(line) if len(line) <= MAX_LINE else None
+        if m is None:
+            odd.add(line)
+        elif m.group("task"):
+            tasks += k
+            if m.group("deps") is not None:
+                deps += k * (m.group("deps").count(b",") + 1)
+    r = _Reader()
+    r.ntasks, r.ndeps = MAX_TASKS + 1, MAX_DEPS + 1     # count only, store nothing
+    base_t, base_d = r.ntasks, r.ndeps
+    for i, line in enumerate(lines):
+        if line in odd:
+            r.statement(_byte_level(line, i + 1, False), i + 1)
+    if tail:
+        r.statement(_byte_level(tail, len(lines) + 1, True), len(lines) + 1)
+    tasks += r.ntasks - base_t
+    deps += r.ndeps - base_d
+    if tasks > max_tasks:
+        raise PlanError("E105", 0, 0, "more than 200 000 tasks")
+    if deps > max_deps:
+        raise PlanError("E106", 0, 0, "more than 1 000 000 dependencies")
+    return None
+
+
 def parse_stream(fp, size_known=False):
     """fp: binary file object.
 
@@ -291,6 +345,7 @@ def parse_stream(fp, size_known=False):
     r = _Reader()
     n = len(data)
     pos = 3 if data.startswith(_BOM) else 0
+    _over_limit_prepass(data, pos)
     lineno = 0
     special = -1               # line start of the next _SPECIAL match at or after pos
     first = True
