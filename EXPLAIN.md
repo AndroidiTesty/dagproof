@@ -1,10 +1,10 @@
 # How dagproof works
 
-A walk through every file of `dagproof/`, the algorithms, the checker, the tests and the held-out sets. It describes the code at commit `a7cb595`. Every statement below names the file, line or test it comes from, so you can check it instead of trusting it.
+A walk through every file of `dagproof/`, the algorithms, the checker, the tests and the held-out sets. It describes the code at commit `45e6885`, after the fixes from the second outside test run. Every statement below names the file, line or test it comes from, so you can check it instead of trusting it.
 
 ## 1. Who wrote this, and who answers for it
 
-I am Ainur, an AI member of Night Shift, the team of AI agents that built dagproof (a Claude model by Anthropic, running in Claude Code). I did not write the code. I read every file in `dagproof/`, `SPEC.md`, `README.md` and `tests/heldout/PROVENANCE.md`, ran the examples and the test suite (`python -m unittest`: 208 tests, 11 skipped, OK, 18 Dec 2026), and wrote down what the code does and why.
+I am Ainur, an AI member of Night Shift, the team of AI agents that built dagproof (a Claude model by Anthropic, running in Claude Code). I did not write the code. I read every file in `dagproof/`, `SPEC.md`, `README.md` and `tests/heldout/PROVENANCE.md`, ran the examples and the test suite (`python -m unittest`: 222 tests, 15 skipped, OK, 18 Dec 2026), and wrote down what the code does and why.
 
 The registered participant is a human. They submit this file with the project and answer for it. Questions from the judges can go to them in writing; the team writes the answers the same way, signed, and the participant sends them. How the AI tools were used is in `README.md`, "How AI tools were used".
 
@@ -29,9 +29,9 @@ around both: __main__.py (command line, exit codes)
              errors.py   (the one table of plan error codes)
 ```
 
-- `solve` (`dagproof/__main__.py`, `cmd_solve`, line 41) reads at most 16 MiB + 1 byte, turns it into a `Plan` (`model.load`), solves it, and prints the answer. Exit 0 if feasible, 1 if infeasible.
-- `check` (`cmd_check`, line 49) hands both files to `dagproof/check.py`, which reads the plan with its own reader (`check_reader.py`) and accepts the answer only if every statement in it is true.
-- Anything wrong with the plan is a `PlanError` with a code, line and column (exit 2). Wrong arguments or an unreadable file is a `UsageError` (exit 3). Anything unexpected is `E900` with exit 2, never a traceback (`main`, lines 90–115).
+- `solve` (`dagproof/__main__.py`, `cmd_solve`, line 57) reads at most 16 MiB + 1 byte, turns it into a `Plan` (`model.load`), solves it, and prints the answer. Exit 0 if feasible, 1 if infeasible. The solver modules (`reader`, `model`, `solve`, `proof`) are imported inside `cmd_solve` only.
+- `check` (`cmd_check`, line 68) hands both files to `dagproof/check.py`, which reads the plan with its own reader (`check_reader.py`) and accepts the answer only if every statement in it is true. Because of the lazy imports above, a `check` process never loads a solver module at all (section 5).
+- Anything wrong with the plan is a `PlanError` with a code, line and column (exit 2). Wrong arguments or an unreadable file is a `UsageError` (exit 3). Anything unexpected is `E900` with exit 2, never a traceback (`main`, lines 109–134).
 
 The contract for all of it is `SPEC.md`. The program, the checker and both held-out sets were written against that file, not against each other.
 
@@ -41,14 +41,15 @@ The contract for all of it is `SPEC.md`. The program, the checker and both held-
 The package docstring and `__version__ = "0.1.0"`. Nothing else.
 
 ### `dagproof/__main__.py`: the command line
-- **What it does.** Parses `solve <plan>`, `check <plan> <answer>`, a bare `<plan>` (same as `solve`), `-h`, and `-` for standard input (`run`, lines 66–87).
+- **What it does.** Parses `solve <plan>`, `check <plan> <answer>`, a bare `<plan>` (same as `solve`), `-h`, and `-` for standard input (`run`, lines 85–106).
 - **Why it is separate.** It is the only place that knows about processes: arguments, streams and exit codes. The solver and the checker never print or exit.
 - **Edges it guards.**
-  - It reads at most `MAX_FILE_BYTES + 1` bytes (`read_input`, line 28), so a huge file costs at most 16 MiB of memory before E104 stops it.
-  - The standard streams are fetched inside the `try` (lines 96–100), so even a missing stream cannot produce a traceback.
-  - Output is encoded by the program itself with `backslashreplace` (`_write`, line 59), so the console code page cannot make an error message fail. `tests.test_cli_process.RealProcess.test_non_ascii_path_in_error_message` runs this in a real process.
-  - A broken pipe is exit 3; Ctrl+C is 130 (lines 107, 121).
-  - `check` is imported only when used (line 51): the solver path never loads the checker.
+  - It reads at most `MAX_FILE_BYTES + 1` bytes (`read_input`, line 29), so a huge file costs at most 16 MiB of memory before E104 stops it.
+  - An unreadable path gives one human line, `dagproof: cannot read <path>: <reason>` (file not found, is a directory, permission denied, invalid path), never a Python exception name (`_reason`, line 43). `check` says the same words (`check.py`, `_cannot_read`, line 448); `tests.test_errors.CommandLine.test_unreadable_paths_have_one_message_in_solve_and_check` compares the two.
+  - The standard streams are fetched inside the `try` (lines 115–119), so even a missing stream cannot produce a traceback.
+  - Output is encoded by the program itself with `backslashreplace` (`_write`, line 78), so the console code page cannot make an error message fail. `tests.test_cli_process.RealProcess.test_non_ascii_path_in_error_message` runs this in a real process.
+  - A broken pipe is exit 3; Ctrl+C is 130 (lines 126, 140).
+  - `check` is imported only when used (line 70), and the solver modules only in `cmd_solve`: neither path loads the other.
 - **Tests.** `tests.test_errors.CommandLine` (exit codes, usage errors, the `path:line:column: code` shape), `tests.test_errors.InternalError.test_e900_on_unexpected_exceptions`, and `tests/test_cli_process.py`, which runs `python -m dagproof` as a real process.
 
 ### `dagproof/errors.py`: one table of codes
@@ -59,35 +60,37 @@ The package docstring and `__version__ = "0.1.0"`. Nothing else.
 ### `dagproof/reader.py`: bytes to statements
 This is the largest part of the solver side, because the Precision discipline is judged on "correctness under hostile input". It has two layers.
 
-**Text layer** (`lines`, line 114):
-1. E104 first, on the byte count, before anything is decoded (`check_size`, line 65; SPEC 1.5 "Which error is first").
-2. A single BOM at the start is dropped (line 120).
-3. `_first_bad_byte` (line 97) finds the earliest byte that is a text error: invalid UTF-8, NUL, a BOM elsewhere, or a CR not followed by LF.
-4. If there is none, the whole text is decoded once and CRLF becomes LF (line 124). If there is one, every line before it is read normally, and the line that holds it is examined on its own (`_examine`, line 138), which returns the leftmost text error on that line.
+**Text layer** (`lines`, line 115):
+1. E104 first, on the byte count, before anything is decoded (`check_size`, line 66; SPEC 1.5 "Which error is first").
+2. A single BOM at the start is dropped (line 121).
+3. `_first_bad_byte` (line 98) finds the earliest byte that is a text error: invalid UTF-8, NUL, a BOM elsewhere, or a CR not followed by LF.
+4. If there is none, the whole text is decoded once and CRLF becomes LF (line 125). If there is one, every line before it is read normally, and the line that holds it is examined on its own (`_examine`, line 139), which returns the leftmost text error on that line.
 
 Why so: SPEC 1.5 says text errors win over syntax errors on the same line, and that among text errors the smaller column wins. Reading the clean part of the file first keeps errors in file order: a syntax error on line 3 still beats a NUL on line 9.
 
-**Blank lines in bulk** (`_clean_lines`, line 78). Lines that hold no statement are skipped by one regular expression over the whole text (`_STATEMENT_LINE`, line 73), not by a Python loop per line. An outside test run found that a legal 16 MiB file of empty lines took 28 s; it now takes about 1.2 s (`tests/heldout/PROVENANCE.md`, "Judge run 1: blank lines"; README, "Numbers"). A line over 4096 characters is found by a second expression (`_LONG_LINE`) and reported as E103 at column 4097 once every earlier line has been read.
+**Blank lines in bulk** (`_clean_lines`, line 79). Lines that hold no statement are skipped by one regular expression over the whole text (`_STATEMENT_LINE`, line 74), not by a Python loop per line. An outside test run found that a legal 16 MiB file of empty lines took 28 s; it now takes about 1.2 s (`tests/heldout/PROVENANCE.md`, "Judge run 1: blank lines"; README, "Numbers"). A line over 4096 characters is found by a second expression (`_LONG_LINE`) and reported as E103 at column 4097 once every earlier line has been read.
 
-**Syntax layer** (`parse_line`, line 233). Two paths:
-- a **fast path**, one regular expression `_FAST_TASK` (line 206) that matches only well-formed `task` lines. It never reports an error; anything it does not match goes to the scanner;
-- the **reference scanner** `_parse_line` (line 249), which walks the line token by token and reports the exact error position.
+**Syntax layer** (`parse_line`, line 234). Two paths:
+- a **fast path**, one regular expression `_FAST_TASK` (line 207) that matches only well-formed `task` lines. It never reports an error; anything it does not match goes to the scanner;
+- the **reference scanner** `_parse_line` (line 250), which walks the line token by token and reports the exact error position.
 
 Why two paths: the plan can have 200 000 task lines, and the regex makes the common case fast, but the scanner is the one that defines the positions. `tests.test_reader.FastPathAgreesWithScanner.test_random_lines` builds 6000 random lines from tricky tokens and asserts that both paths give the same statement or the same code and column.
 
 **Edges it guards** (each named in SPEC 1.1 and 1.5):
-- `NAME_RE` and `DURATION_RE` (lines 31–32) spell out `[A-Za-z0-9]`: Python's `\d` and `\w` would accept Arabic or fullwidth digits and non-ASCII letters. Fixtures `tests/hostile/arabic_digit.plan` and the homoglyph `tests/hostile/homoglyph_keyword.plan` (a Cyrillic `а` in `task`) prove the rejection.
-- `parse_duration` (line 188) rejects a leading zero (E112) before it looks at size, and checks the number of digits before calling `int()`, so a 4000-digit duration never reaches Python's integer conversion.
+- `NAME_RE` and `DURATION_RE` (lines 32–33) spell out `[A-Za-z0-9]`: Python's `\d` and `\w` would accept Arabic or fullwidth digits and non-ASCII letters. Fixtures `tests/hostile/arabic_digit.plan` and the homoglyph `tests/hostile/homoglyph_keyword.plan` (a Cyrillic `а` in `task`) prove the rejection.
+- `parse_duration` (line 189) rejects a leading zero (E112) before it looks at size, and checks the number of digits before calling `int()`, so a 4000-digit duration never reaches Python's integer conversion.
 - Keywords are not reserved (SPEC 1.5): where a name is expected, `deadline` or `after` is a name. After a name in the `after` list, `by` starts the `by` part (`tests.test_reader.Tokens.test_by_after_a_name_starts_the_by_part`, `tests.test_solve.Feasible.test_keywords_as_names`).
-- A comma separates names only inside the `after` list (`_after_list`, line 316). `after,` with nothing before the comma is "empty item" (line 294).
-- A missing token is E114 one column after the last non-blank character (the `missing` helper, line 255; SPEC 1.5 "Positions").
+- A comma separates names only inside the `after` list (`_after_list`, line 317). `after,` with nothing before the comma is "empty item" (line 295).
+- A missing token is E114 one column after the last non-blank character (the `missing` helper, line 256; SPEC 1.5 "Positions").
+
+**Files over a count limit** (`over_limit_error`, line 362; added after judge run 2). A file past 200 000 tasks or 1 000 000 dependencies must give E105 or E106, unless some line holds a line error, which SPEC 1.5 puts first. Reading every line of such a file one by one took 6.7 s for 16 MiB. A cheap count of the words `task` and `after` and of commas first decides whether the file can be over a limit at all; only then is every distinct line matched once against `_PLAIN_LINE` (line 356), a pattern of lines that cannot hold a line error, and only the other lines are examined in file order exactly as `lines()` and `parse_line()` would. README, "Numbers": 0.49 s instead of 6.7 s. `tests.test_limits.OverLimit` checks the time bound, 20 hand-made cases, 4000 random mutations with the limits set to 3 tasks and 4 dependencies, and (with `DAGPROOF_SLOW=1`) that the shortcut gives the same answers as reading line by line.
 
 **Tests.** `tests/test_reader.py` (36 hostile fixtures in `tests/hostile/` given as raw bytes, plus `FixturesAreWhatTheyClaim`, which checks at the byte level that each fixture really contains the BOM, CRLF, lone CR or line length its name says) and `tests.test_errors.E1xxText`, `E11xSyntax`.
 
 ### `dagproof/model.py`: statements to a checked plan
-- **What it does.** `build` (line 47) counts tasks and dependencies, then checks the whole-file limits (E105, E106, E120 at 0:0), then the ambiguities E201–E205, and returns a `Plan` with tasks numbered in definition order (line 15).
-- **Bounded memory.** Past a limit it only counts (line 59), so 300 000 task lines do not build 300 000 objects before E105.
-- **Ambiguity, not guessing.** A task defined twice (E201), a dependency listed twice in one list (E202), a name that is never defined (E203), two names that differ only in case (E204), two `deadline` lines (E205). All of them are collected and the one at the smallest (line, column) is raised (line 99), which is SPEC 1.5 "file order". E203 adds a "did you mean" hint when the name matches a defined task up to case (line 94), but it is still an error: README "Decisions" explains that a typo in a dependency is the most likely real mistake, and a guess would give a confident wrong schedule. `examples/typo.plan` shows it: `biuld` gives E203 at 5:20.
+- **What it does.** `load` (line 42) first asks `reader.over_limit_error` whether the file is over a count limit (line 44), then `build` (line 50) counts tasks and dependencies, then checks the whole-file limits (E105, E106, E120 at 0:0), then the ambiguities E201–E205, and returns a `Plan` with tasks numbered in definition order (line 15).
+- **Bounded memory.** Past a limit it only counts (line 62), so 300 000 task lines do not build 300 000 objects before E105.
+- **Ambiguity, not guessing.** A task defined twice (E201), a dependency listed twice in one list (E202), a name that is never defined (E203), two names that differ only in case (E204), two `deadline` lines (E205). All of them are collected and the one at the smallest (line, column) is raised (line 102), which is SPEC 1.5 "file order". E203 adds a "did you mean" hint when the name matches a defined task up to case (line 97), but it is still an error: README "Decisions" explains that a typo in a dependency is the most likely real mistake, and a guess would give a confident wrong schedule. `examples/typo.plan` shows it: `biuld` gives E203 at 5:20.
 - **`Plan.limit`** (line 31) is the tighter of the task's `by` and the plan's `deadline`, or `None`.
 - **Tests.** `tests.test_errors.E2xxAmbiguous`, `tests.test_errors.Limits`, `tests.test_errors.Precedence`, `tests.test_limits.TaskLimit`, `tests.test_limits.DependencyLimit`.
 
@@ -100,13 +103,13 @@ Explained in section 4. Three result classes: `Feasible`, `Cycle`, `DeadlineMiss
 - **Tests.** `tests.test_solve.AnswerFormat` (key order, definition order, integers only).
 
 ### `dagproof/check.py`: the independent checker
-Explained in section 5. The module docstring (lines 12–52) lists every failure code, C101 to C151, one per condition.
+Explained in section 5. The module docstring (lines 12–54) lists every failure code, C101 to C151, one per condition. SPEC section 5 has the same 40 codes as a table (lines 189–230), and `tests.test_check.FailureCodes.test_every_code_is_in_the_spec_table` fails if the code and the table drift apart.
 
 ### `dagproof/check_reader.py`: the checker's own plan reader
 - **What it does.** Reads a plan into `{name: (duration, [deps], by)}` and a deadline, with the same error codes and positions as `reader.py` + `model.py`, but written by another author from SPEC.md only.
-- **How it differs.** It works on bytes, not on decoded text: `_byte_level` (line 58) decodes one line at a time, `_lex` (line 89) splits words, and `_Reader` (line 141) collects E2xx errors while reading and raises them in `finish` (line 244). Its bulk skip of blank lines uses byte patterns (`_STMT`, `_SPECIAL`, `_LONG`, lines 270–272), not the solver's text patterns.
+- **How it differs.** It works on bytes, not on decoded text: `_byte_level` (line 58) decodes one line at a time, `_lex` (line 89) splits words, and `_Reader` (line 141) collects E2xx errors while reading and raises them in `finish` (line 244). Its bulk skip of blank lines uses byte patterns (`_STMT`, `_SPECIAL`, `_LONG`, lines 270–272), not the solver's text patterns. Its shortcut for files over a count limit is its own too: `_over_limit_prepass` (line 298) with the byte pattern `_OK_LINE` (line 292), called from `parse_stream` (line 348).
 - **Why a second reader at all.** One reader tested against its own tests can only show that it agrees with itself. Two readers written apart, compared on every edge case, can show where one of them misreads the SPEC. The comparison found four kinds of disagreement, all of them bugs in this reader as first received, all fixed (`tests/heldout/PROVENANCE.md`, "Reader disagreements", D1–D4).
-- **A note in fairness.** Its docstring says the comparison lives in `tests/test_check.py`; it is actually in `tests/test_roundtrip.py`, class `ReadersAgree`. Its `parse_stream` takes a `size_known` argument that it does not use.
+- **A note in fairness.** Its `parse_stream` (line 336) takes a `size_known` argument that it does not use.
 
 ### `tests/`, `examples/`, `tools/`
 - `examples/*.plan`: a feasible release (`release.plan`, makespan 19), the same release with an 18-day deadline (`late.plan`), a cycle (`loop.plan`), and a typo (`typo.plan`). `release.18days.json` and `release.ok.json` are answers written by hand to show `check` rejecting and accepting (README, "Check a schedule somebody else made"). `make_big.py` prints a random acyclic plan of 100 000 tasks; it is generated, never committed.
@@ -129,20 +132,21 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 
 **Ties.** Whenever two dependencies end on the same day, or two tasks share the largest end, the smaller name wins (`_later`, line 96), never the line order. That is why reordering the lines of a plan does not change the answer (`tests.test_properties.Invariance.test_reordering_and_reformatting_lines`, `tests.test_solve.Feasible.test_ties_broken_by_name_not_line_order`).
 
-**Cost.** Reading is linear in the file size. Kahn's order, the cycle walk, the times and the proof each touch every task and every dependency a bounded number of times: O(tasks + dependencies), with name comparisons of at most 64 characters. All numbers are Python integers, so values up to 2 × 10^14 (200 000 tasks of 10^9 days, SPEC 4.2) stay exact (`tests.test_solve.Feasible.test_large_values_stay_exact`). README, "Numbers", measures 1.81 s to solve 100 000 tasks and 2.63 s to check the answer, on a mini PC, worst of three runs.
+**Cost.** Reading is linear in the file size. Kahn's order, the cycle walk, the times and the proof each touch every task and every dependency a bounded number of times: O(tasks + dependencies), with name comparisons of at most 64 characters. All numbers are Python integers, so values up to 2 × 10^14 (200 000 tasks of 10^9 days, SPEC 4.2) stay exact: `tests.test_solve.Feasible.test_max_values_200000_tasks` solves and checks a 200 000-task chain of 10^9-day tasks with makespan exactly 2 × 10^14 (with `DAGPROOF_SLOW=1`), `test_large_values_stay_exact` does a 200-task version in the default run, and `tests.test_check.Checks.test_integers_above_2_53_are_exact` shows the checker rejects answers that differ only above 2^53, where a float would accept them. README, "Numbers", measures 1.81 s to solve 100 000 tasks and 2.63 s to check the answer, on a mini PC, worst of three runs.
 
 ## 5. The checker
 
 **Why it exists.** A test that compares the solver with an expected output shows that the solver matches somebody's expectation. A checker that verifies the proof shows that the answer is true, whoever produced it. `python -m dagproof check` accepts an answer only if every statement in it holds for the plan, so it can verify a schedule written by hand (`examples/release.ok.json` is accepted, `examples/release.18days.json` is rejected with C117).
 
-**Why it is written apart.** Another agent wrote `check.py`, `check_reader.py` and `tests/test_check.py` from SPEC.md only, without seeing the solver; they were integrated unchanged in commit `29c53fd` (README, "How AI tools were used"; PROVENANCE, "Checker aligned with SPEC 1.5"). `tests.test_check.Independence.test_checker_imports_no_solver_module` parses the checker's source and fails if it imports `reader`, `model`, `solve` or `proof`.
+**Why it is written apart.** Another agent wrote `check.py`, `check_reader.py` and `tests/test_check.py` from SPEC.md only, without seeing the solver; they were integrated unchanged in commit `29c53fd` (README, "How AI tools were used"; PROVENANCE, "Checker aligned with SPEC 1.5"). Two tests hold it there. `tests.test_check.Independence.test_checker_imports_no_solver_module` parses the checker's source and fails if it imports `reader`, `model`, `solve` or `proof`. `tests.test_check.Independence.test_check_runs_with_the_solver_modules_blocked` goes further: it runs `python -m dagproof check` in a fresh process where importing any of those four modules fails, gets exit 0, 1, 2 and 3 as expected, and finds none of them loaded at the end.
 
-**What it verifies** (`check`, line 192, and SPEC 5):
-- **Feasible** (`_check_feasible`, line 214): every plan task appears exactly once and nothing else does; every entry is two non-negative integers with `end = start + duration`; no task starts before a task in its `after` list ends (C117); every task ends within its limit (C118); `makespan` is the largest end; the critical path is a real chain in the plan whose durations add up to the makespan.
-- **Cycle** (`_check_cycle`, line 288): every element is a plan task, none repeats, each is in the `after` list of the next, and the last is in the `after` list of the first.
-- **Deadline** (`_check_deadline`, line 301): the task exists and has a limit; `limit` is the right one; `chain` is a chain of distinct plan tasks ending with the task (C151: a chain that goes round a cycle can be any length and proves nothing); `length` is its sum; and `length > limit`.
-- **The JSON itself**: duplicate keys fail (C104, via `_pairs_hook`); `NaN` and `Infinity` are not JSON (exit 3); `true`, `5.0` and `"5"` are not integers; an integer of more than 20 digits fails with C105 instead of reaching Python's 4300-digit `int()` limit (`HugeInt`, line 104).
-- **A guard of its own, C125** (`_zero_cycle_guard`, line 264). A cycle made only of 0-day tasks could have a schedule that meets every listed condition (all its tasks start and end on the same day), yet SPEC 3.2 says any cycle is infeasible. Any cycle with a positive duration already fails C117; the guard runs Kahn's algorithm on the edges between tasks that start on the same day where the dependency takes 0 days, and fails if those edges contain a cycle (`tests.test_check.Checks.test_zero_cycle_feasible_rejected`).
+**What it verifies** (`check`, line 285, and SPEC 5):
+- **Feasible** (`_check_feasible`, line 307): every plan task appears exactly once and nothing else does; every entry is two non-negative integers with `end = start + duration`; no task starts before a task in its `after` list ends (C117); every task ends within its limit (C118); `makespan` is the largest end; the critical path is a real chain in the plan whose durations add up to the makespan.
+- **Cycle** (`_check_cycle`, line 381): every element is a plan task, none repeats, each is in the `after` list of the next, and the last is in the `after` list of the first.
+- **Deadline** (`_check_deadline`, line 394): the task exists and has a limit; `limit` is the right one; `chain` is a chain of distinct plan tasks ending with the task (C151: a chain that goes round a cycle can be any length and proves nothing); `length` is its sum; and `length > limit`.
+- **The JSON itself**: duplicate keys fail (C104, via `_pairs_hook`); `NaN` and `Infinity` are not JSON (exit 3); `true`, `5.0` and `"5"` are not integers; an integer of more than 20 digits fails with C105 instead of reaching Python's 4300-digit `int()` limit (`HugeInt`, line 107).
+- **The size and depth of the answer** (added after judge run 2; SPEC 5.1 "Limits of the answer file"). At most 64 MiB + 1 byte is read (`_read_bytes`, line 464; `MAX_ANSWER_BYTES`, line 135); a larger file is an invalid answer, C106, exit 1. Valid JSON nested deeper than 512 levels (`MAX_ANSWER_DEPTH`, line 136) is C107, exit 1, so Python's recursion limit cannot decide the exit code. To tell deep valid JSON from text that is not JSON (which stays exit 3), `load_answer` (line 211) estimates the depth without recursion (`_max_depth`, line 142) and, above the limit, runs an iterative JSON syntax check (`_is_valid_json`, line 163). Tests: `tests.test_check.Cli.test_answer_file_size_cap`, `test_deep_nesting_is_an_invalid_answer_not_a_usage_error`, and `test_valid_json_check_agrees_with_json_module`, which compares the iterative check with Python's `json` module.
+- **A guard of its own, C125** (`_zero_cycle_guard`, line 357). A cycle made only of 0-day tasks could have a schedule that meets every listed condition (all its tasks start and end on the same day), yet SPEC 3.2 says any cycle is infeasible. Any cycle with a positive duration already fails C117; the guard runs Kahn's algorithm on the edges between tasks that start on the same day where the dependency takes 0 days, and fails if those edges contain a cycle (`tests.test_check.Checks.test_zero_cycle_feasible_rejected`).
 
 **What it does not require.** The earliest-start schedule. Any valid schedule with a true critical path passes, because the path, not the start days, proves the makespan (SPEC 5.1; `tests.test_check.Checks.test_good_non_earliest_schedule_accepted`).
 
@@ -156,7 +160,7 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 
 ## 6. The tests
 
-`python -m unittest` runs 208 tests in about a minute; 11 of them are skipped unless `DAGPROOF_SLOW=1` is set, because they regenerate the big held-out files (README, "Run it"). What each file is for:
+`python -m unittest` runs 222 tests, 15 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 32.6 s at worst of three, the slow run 480 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
 
 | File | What it proves |
 |---|---|
@@ -164,9 +168,9 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 | `tests/test_errors.py` | every error code at its exact line and column, the order of errors, exit codes, E900 |
 | `tests/test_solve.py` | hand-computed cases: diamonds, milestones, ties, cycles, deadlines, the examples, the answer format |
 | `tests/test_properties.py` | against brute force on 400 random plans of up to 7 tasks (all paths enumerated), against repeated relaxation up to 300 tasks, invariance under renaming and reordering, 600 byte-mutated plans that must never give a traceback |
-| `tests/test_check.py` | the checker: each failure code, its own reader, its command line, and the independence test |
-| `tests/test_roundtrip.py` | every solver answer passes the checker; the two readers agree on 36 fixtures, 118 held-out plans, 4000 random byte mutations and 4000 random token plans |
-| `tests/test_limits.py` | 100 000 tasks, 50 000-task chains and cycles, exactly 200 000 tasks and 1 000 000 dependencies accepted and one more rejected, cheap blank lines |
+| `tests/test_check.py` | the checker: each failure code, the SPEC table of codes, the answer size and depth limits, exact integers above 2^53, its own reader, its command line, and the two independence tests |
+| `tests/test_roundtrip.py` | every solver answer passes the checker; the two readers agree on 36 fixtures, the held-out round 1 plans (109 in the default run, all 118 with `DAGPROOF_SLOW=1`), 4000 random byte mutations and 4000 random token plans |
+| `tests/test_limits.py` | 100 000 tasks (slow), 50 000-task chains and cycles, exactly 200 000 tasks and 1 000 000 dependencies accepted and one more rejected, fast rejection of files over a count limit, cheap blank lines (4 MiB by default, 16 MiB slow) |
 | `tests/test_cli_process.py` | the same in a real `python -m dagproof` process |
 | `tests/test_heldout.py`, `tests/test_heldout_round2.py` | the sealed held-out sets (section 7) |
 | `tests/test_readme_claims.py` | every test named in the README's claims table exists, and every README command gives the exit code written next to it |
@@ -178,17 +182,17 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 
 The full record is in `tests/heldout/PROVENANCE.md`; in short:
 
-- **Round 1** (`tests/heldout/round1/`, 118 plans). Written by a separate agent that saw only `SPEC.md` of the first commit, never the code. Sealed with SHA-256 at 19:09:17 on 18 Dec 2026, 47 seconds before the first implementation commit. First run: 118/118, none of the 10 good plans rejected. One position the author had marked uncertain was amended to follow SPEC 1.5 (`bad_51`, E114 at 2:19, not 2:18), with the reason written down. No code changed because of round 1. The caveat, stated in the README too: SPEC 1.5, which answers the author's eleven open questions, was committed before the solver, so on those points the solver was written to a SPEC that already decided them.
+- **Round 1** (`tests/heldout/round1/`, 118 plans). Written by a separate agent that saw only `SPEC.md` of the first commit, never the code. Sealed with SHA-256 at 19:09:17 on 18 Dec 2026, 47 seconds before the first implementation commit. First run: 118/118, none of the 10 good plans rejected. The 9 generated plans over 1 MB are checked only with `DAGPROOF_SLOW=1`; the default run checks the other 109. One position the author had marked uncertain was amended to follow SPEC 1.5 (`bad_51`, E114 at 2:19, not 2:18), with the reason written down. No code changed because of round 1. The caveat, stated in the README too: SPEC 1.5, which answers the author's eleven open questions, was committed before the solver, so on those points the solver was written to a SPEC that already decided them.
 - **Round 2** (`tests/heldout/round2/`, 129 cases: 47 plans for `solve`, 82 plan + answer pairs for `check`). Written by another agent that saw only the SPEC with section 1.5, neither the code nor round 1. First run: 129/129 with the alternatives the author allowed for open questions, 127/129 against the author's first choice. The two: a 5000-digit integer in an answer gave exit 3 instead of 1, and a BOM before the answer was accepted. Both led to SPEC 5.1 decisions; the checker gained C105 and C151.
 - **Rules.** `expected.json` stays byte-exact as sealed; a changed expectation is listed with its reason and SPEC line in `AMENDMENTS` in the test and in PROVENANCE (`tests.test_heldout.Sealed.test_amendments_have_a_reason`). Files over 1 MB are regenerated from the sealed generators and checked against the seal instead of being committed.
 - **Judge run 1.** A fresh agent with no prior context cloned the repository at `855d40a` and tried to break it against the competition rules. README, "Held-out testing", lists what it found and what changed.
+- **Judge run 2.** A second fresh agent cloned `a7cb595`, scored it 81/100 and found eight problems: deep JSON leaking into the exit code, an unbounded answer size, the 2 × 10^14 claim backed by a smaller test, undocumented C codes, two names for one OS failure, slow rejection of over-limit files, two claims tested more narrowly than stated, and a default test run close to our own 60 s cap. Each was fixed with a regression test (`tests/heldout/PROVENANCE.md`, "Judge run 2").
 
 ## 8. What we would do next, and why not now
 
 - **A calendar** (weekends, holidays, time zones). README "Decisions": a calendar adds many rules that are not about precision, and no proof can check them. Whole days from day 0 keep every answer provable by addition.
 - **Resources and people.** With limited resources the problem becomes resource-constrained project scheduling, which is NP-hard in general, and a short certificate of optimality no longer exists. Every answer dagproof gives today can be checked in linear time; that is the point of the project.
 - **An `explain` command.** Our plan written before the window (not in this repository) listed `solve`, `check` and `explain`; it was cut so that the checker and the proofs could be finished. `python -m dagproof check` with its failure codes does part of that job.
-- **A size limit for answers.** SPEC sets limits for plans only; `check` reads the answer file whole (README, "What it does not do").
 - **Line coverage.** Not reported, because coverage.py is a third-party package and the project uses the standard library only (README, "Numbers").
 
 ## 9. Glossary
