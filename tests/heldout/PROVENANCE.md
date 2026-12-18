@@ -23,3 +23,10 @@ Solver at commit `f6c11f9` (solver code last changed in `0b2e2f4`; the commits a
 Comparing also the 30 positions marked uncertain (not part of the score): 29 match the author's reading exactly; one differs:
 
 - `bad_51_after_trailing_comma.plan` (`task b 1d after a,`): the solver reports E114 at 2:19, the author expected 2:18 (the column of the comma), marked `pos_certain: false`, Q4.
+
+### Decisions after the first run
+
+There were no failures, so no code was changed because of this set.
+
+- **All 30 uncertain positions are now compared exactly.** SPEC 1.5 answers the author's questions Q1 to Q5 (positions of E100, E103, E105/E106, E114 and E2xx: SPEC.md section 1.5, "Positions" and "Which error is first"), so `tests/test_heldout.py` treats `pos_certain: false` as decided by the SPEC text. 29 of the 30 already matched the author's reading.
+- **Amended: `bad_51_after_trailing_comma.plan`, E114 at 2:19 instead of 2:18.** Reason: SPEC.md section 1.5, "Positions": "A missing token (E114) is reported one column after the last non-blank character before any comment." In `task b 1d after a,` the missing token is the name after the comma; the last non-blank character is the comma at column 18, so the error is at column 19. The author had pointed at the comma itself and marked the column uncertain (Q4). The independent checker's reader, written by a third author, also reports 2:19. `expected.json` is unchanged; the amendment is in `AMENDMENTS` in `tests/test_heldout.py`.

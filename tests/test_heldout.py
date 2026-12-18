@@ -33,7 +33,19 @@ ROUND1 = os.path.join(HERE, "heldout", "round1")
 BIG = 1024 * 1024
 
 # name -> (replacement expectation, reason with the SPEC line). See PROVENANCE.md.
-AMENDMENTS = {}
+AMENDMENTS = {
+    "bad_51_after_trailing_comma.plan": (
+        {"exit": 2, "code": "E114", "line": 2, "col": 19, "pos_certain": True},
+        "SPEC 1.5, Positions: a missing token (E114) is reported one column after "
+        "the last non-blank character before any comment; the name missing after "
+        "the trailing comma of `task b 1d after a,` is at 2:19 (sealed: 2:18, "
+        "pos_certain false, Q4)"),
+}
+
+# SPEC 1.5 answers questions Q1 to Q5 of round1/SPEC_QUESTIONS.md, so every
+# position the author marked uncertain is now decided by the SPEC text and is
+# compared exactly (SPEC 1.5, "Positions" and "Which error is first").
+POSITIONS_DECIDED_BY_SPEC_1_5 = True
 
 
 def sealed_hashes():
@@ -53,6 +65,10 @@ def sha256(path):
 def expectations():
     with open(os.path.join(ROUND1, "expected.json"), encoding="utf-8") as f:
         exp = json.load(f)
+    if POSITIONS_DECIDED_BY_SPEC_1_5:
+        for e in exp.values():
+            if e.get("pos_certain") is False:
+                e["pos_certain"] = True
     for name, (new, _reason) in AMENDMENTS.items():
         exp[name] = new
     return exp
