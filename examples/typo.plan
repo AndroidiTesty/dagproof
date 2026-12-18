@@ -1,0 +1,5 @@
+# "biuld" is a typo. dagproof refuses to guess (E203);
+# graphlib would silently add a task called biuld.
+task design 5d
+task build 10d after design
+task test 4d after biuld
