@@ -128,19 +128,19 @@ def _examine(piece, lineno):
 
 # -------------------------------------------------------------- syntax layer
 
+_SEP_RE = re.compile(r"[ \t]*")
+_WORD_RE = re.compile(r"[^ \t]*")
+_ITEM_RE = re.compile(r"[^ \t,]*")
+
+
 def _skip_sep(text, i):
-    n = len(text)
-    while i < n and text[i] in SEPARATORS:
-        i += 1
-    return i
+    """Index of the first character at or after i that is not a space or tab."""
+    return _SEP_RE.match(text, i).end()
 
 
-def _word(text, i, stop=SEPARATORS):
-    """Read a run of characters not in `stop`, starting at i."""
-    j = i
-    n = len(text)
-    while j < n and text[j] not in stop:
-        j += 1
+def _word(text, i, pattern=_WORD_RE):
+    """Read a run of non-separator characters starting at i: (word, end)."""
+    j = pattern.match(text, i).end()
     return text[i:j], j
 
 
@@ -164,8 +164,48 @@ def parse_duration(word, col):
     return int(digits)
 
 
-def parse_line(text, lineno):
-    """Parse one line. Returns Task, Deadline or None (empty line)."""
+# Fast path: one regular expression that accepts exactly the well-formed
+# task lines (comment already removed). Anything it does not accept goes to
+# the scanner below, which is the reference and finds the error position.
+# tests/test_reader.py checks that both paths agree on thousands of lines.
+_N = r"[A-Za-z_][A-Za-z0-9_-]{0,63}"
+_D = r"(?:0|[1-9][0-9]{0,9})d"
+_FAST_TASK = re.compile(
+    r"[ \t]*task[ \t]+(%s)[ \t]+(%s)"
+    r"(?:[ \t]+after[ \t]+(%s(?:[ \t]*,[ \t]*%s)*))?"
+    r"(?:[ \t]+by[ \t]+(%s))?[ \t]*" % (_N, _D, _N, _N, _D))
+_DEP_NAME = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _fast_task(text, lineno):
+    m = _FAST_TASK.fullmatch(text)
+    if m is None:
+        return None
+    duration = int(m.group(2)[:-1])
+    by = m.group(4)
+    if by is not None:
+        by = int(by[:-1])
+        if by > MAX_DURATION:
+            return None
+    if duration > MAX_DURATION:
+        return None
+    deps = []
+    if m.group(3) is not None:
+        base = m.start(3)
+        deps = [(d.group(), d.start() + 1)
+                for d in _DEP_NAME.finditer(text, base, m.end(3))]
+    return Task(lineno, text.index("t") + 1, m.group(1), m.start(1) + 1, duration, by, deps)
+
+
+def parse_line(text, lineno, fast=True):
+    """Parse one line. Returns Task, Deadline or None (empty line).
+
+    fast=False forces the reference scanner (used by the tests)."""
+    if fast:
+        hash_at = text.find("#")
+        st = _fast_task(text if hash_at < 0 else text[:hash_at], lineno)
+        if st is not None:
+            return st
     try:
         return _parse_line(text, lineno)
     except PlanError as err:
@@ -243,14 +283,13 @@ def _parse_line(text, lineno):
 def _after_list(text, j, deps, lineno):
     """Parse `<name>[, <name>]...` starting at j (just after `after`)."""
     n = len(text)
-    item_stop = SEPARATORS + ","
     while True:
         k = _skip_sep(text, j)
         if k == n:
             raise PlanError("E114", lineno, j + 1, "missing name in the after list")
         if text[k] == ",":
             raise PlanError("E114", lineno, k + 1, "empty item in the after list")
-        word, j = _word(text, k, item_stop)
+        word, j = _word(text, k, _ITEM_RE)
         deps.append((parse_name(word, k + 1), k + 1))
         k = _skip_sep(text, j)
         if k < n and text[k] == ",":
