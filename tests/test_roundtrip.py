@@ -131,7 +131,7 @@ class ReadersAgree(unittest.TestCase):
                 self.agree(read(p), p)
 
     def test_heldout_round1(self):
-        # the 8 generated plans over 1 MB only with DAGPROOF_SLOW=1 (fast_subset)
+        # the 9 generated plans over 1 MB only with DAGPROOF_SLOW=1 (fast_subset)
         for name in fast_subset(sorted(expectations())):
             with self.subTest(plan=name):
                 self.agree(read(plan_path(name)), name, heldout_checker_parse(name))
