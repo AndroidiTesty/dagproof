@@ -258,37 +258,69 @@ class _Reader:
         return self.tasks, self.deadline
 
 
+# Lines with nothing to read (only spaces/tabs and maybe a plain-ASCII comment)
+# are skipped in bulk: a 16 MiB file of empty lines must not cost 16 million
+# Python iterations. Between `pos` and the next line that may matter, every
+# line is skippable. A line may matter if it starts a statement (_STMT), holds
+# a byte that can be a text error or non-ASCII (_SPECIAL: NUL, a lone CR, any
+# byte >= 0x80, which covers invalid UTF-8 and a misplaced BOM) or is longer
+# than 4096 characters (_LONG, looked for only inside the skipped range, where
+# every byte is ASCII). Those lines go through _byte_level and the statement
+# reader as before.
+_STMT = re.compile(rb"^[ \t]*[^ \t\r\n#]", re.M)
+_SPECIAL = re.compile(rb"[\x00\x80-\xff]|\r(?!\n)")
+_LONG = re.compile(rb"^[^\r\n]{%d}" % (MAX_LINE + 1), re.M)   # tried at line starts only
+
+
+_MAYBE_NOTHING = frozenset(b" \t\r\n#")
+
+
+def _line_start(data, i):
+    return data.rfind(b"\n", 0, i) + 1
+
+
 def parse_stream(fp, size_known=False):
     """fp: binary file object.
 
-    Unless the size is already known to be within the limit, the stream is read
-    up to one byte over the limit first: E104 comes before every other error
-    (SPEC 1.5), so no line may be judged before the size is known."""
-    if not size_known:
-        data = fp.read(MAX_FILE + 1)
-        if len(data) > MAX_FILE:
-            raise PlanError("E104", 0, 0, "file larger than 16 MiB")
-        import io
-        fp = io.BytesIO(data)
+    The stream is read up to one byte over the limit first: E104 comes before
+    every other error (SPEC 1.5), so no line may be judged before the size is
+    known."""
+    data = fp.read(MAX_FILE + 1)
+    if len(data) > MAX_FILE:
+        raise PlanError("E104", 0, 0, "file larger than 16 MiB")
     r = _Reader()
-    total = 0
+    n = len(data)
+    pos = 3 if data.startswith(_BOM) else 0
     lineno = 0
+    special = -1               # line start of the next _SPECIAL match at or after pos
     first = True
-    while True:
-        raw = fp.readline()
-        if not raw:
-            break
-        total += len(raw)
-        if total > MAX_FILE:
-            raise PlanError("E104", 0, 0, "file larger than 16 MiB")
+    while pos < n:
+        # A line that starts with anything but a space, tab, '#', CR or LF is read
+        # as is (the common case: a statement at column 1). So is line 1: ^ does
+        # not match at pos 3, after the BOM.
+        if not first and data[pos] in _MAYBE_NOTHING:
+            if special is not None and special < pos:
+                m = _SPECIAL.search(data, pos)
+                special = None if m is None else _line_start(data, m.start())
+            m = _STMT.search(data, pos)
+            stop = n if m is None else m.start()
+            if special is not None and special < stop:
+                stop = special
+            m = _LONG.search(data, pos, stop)
+            if m is not None:
+                stop = _line_start(data, m.start())
+            if stop > pos:
+                lineno += data.count(b"\n", pos, stop)
+                pos = stop
+                if pos >= n:
+                    break
+        first = False
+        lf = data.find(b"\n", pos)
+        has_lf = lf >= 0
+        end = lf if has_lf else n
+        raw = data[pos:end]
+        pos = end + 1
         lineno += 1
-        has_lf = raw.endswith(b"\n")
-        if has_lf:
-            raw = raw[:-1]
-        if first:
-            first = False
-            if raw.startswith(_BOM):
-                raw = raw[3:]
         text = _byte_level(raw, lineno, not has_lf)
         r.statement(text, lineno)
     return r.finish()

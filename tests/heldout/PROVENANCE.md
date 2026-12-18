@@ -110,3 +110,20 @@ There were no failures, so no code was changed to pass this set. The author's si
 
 After the checker change (C151, C105): 129/129 with the amendments.
 
+
+## Judge run 1: blank lines (found by judge run 1)
+
+A fresh clone at `855d40a` measured a legal 16 MiB file of empty lines at 28.5 s in `solve` and 39–44 s in `check`: both readers spent one Python step (or several) on every line. Both now skip blank and comment-only lines in bulk with regular expressions over the whole buffer; every line that can hold an error (a statement, a NUL, a lone CR, a non-ASCII byte, a line over 4096 characters) is still read as before. Each reader does it its own way (the solver over the decoded text, the checker over the bytes), so they stay independent; `tests/test_roundtrip.py` (`test_bulk_skip_of_blank_lines` and the 8000 random mutations) checks that they still agree, and `tests/test_limits.py` (`LineCount`) runs five 4 MiB files through both readers with a bound of 3 s each (before the change: 7.1 s and 9.7 s for the first one).
+
+Worst-case timings after the change, `python -m dagproof` as a separate process, Windows 11, Python 3.12, 3 runs each, the worst shown:
+
+| Input (all within the limits) | Command | Exit | Worst of 3 |
+|---|---|---|---|
+| 16 MiB of LF, then an error | `solve` / `check` | 2 / 2 | 1.2 s / 1.7 s |
+| 16 MiB of LF, last byte NUL | `solve` / `check` | 2 / 2 | 1.2 s / 1.7 s |
+| 8 Mi CRLF lines, no tasks | `solve` / `check` | 2 / 2 | 1.0 s / 1.5 s |
+| 8 Mi comment lines `#` | `solve` / `check` | 2 / 2 | 0.9 s / 1.4 s |
+| 200 000 tasks, 1 000 000 dependencies (round 2 `s42`) | `solve` / `check` | 0 / 0 | 7.2 s / 10.4 s |
+| 200 000-task chain, durations 10^9 (round 2 `s41`) | `solve` / `check` | 0 / 0 | 3.4 s / 5.5 s |
+
+The slowest legal input is now the largest plan, not empty lines.

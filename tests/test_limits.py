@@ -115,3 +115,44 @@ class DependencyLimit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LineCount(unittest.TestCase):
+    """Many lines with nothing to read (judge run 1: a 16 MiB file of empty
+    lines took 28 s in solve and 39-44 s in check, one Python step per line).
+    Both readers now skip blank and comment-only lines in bulk. The bound is
+    generous (the 4 MiB files take about 0.3 s each on the build machine); it
+    is there to catch a return to per-line cost: before the change the first
+    case took 7.1 s in solve's reader and 9.7 s in check's."""
+
+    BOUND = 3.0      # seconds per file, per reader
+
+    def cases(self):
+        mb = 4 * 1024 * 1024
+        return [
+            ("LF then error", b"\n" * (mb - 4) + b"bad\n", ("E110", mb - 3, 1)),
+            ("LF then NUL", b"\n" * (mb - 1) + b"\x00", ("E101", mb, 1)),
+            ("CRLF only", b"\r\n" * (mb // 2), ("E120", 0, 0)),
+            ("comments then task", b"# c\n" * (mb // 4) + b"task a 1d\n", None),
+            ("BOM, blanks, long blank line", b"\xef\xbb\xbf" + b" \t\n" * (mb // 3)
+             + b" " * 4097 + b"\ntask a 1d\n", ("E103", mb // 3 + 1, 4097)),
+        ]
+
+    def test_blank_lines_are_cheap_in_both_readers(self):
+        from dagproof import check_reader, model
+        from dagproof.errors import PlanError
+        readers = (("solve", model.load, PlanError), ("check", check_reader.parse_bytes,
+                                                      check_reader.PlanError))
+        for label, data, want in self.cases():
+            for who, read, error in readers:
+                with self.subTest(case=label, reader=who):
+                    t = time.perf_counter()
+                    try:
+                        read(data)
+                        got = None
+                    except error as e:
+                        got = (e.code, e.line, e.col)
+                    took = time.perf_counter() - t
+                    TIMES["%s (%s)" % (label, who)] = took
+                    self.assertEqual(got, want)
+                    self.assertLess(took, self.BOUND)

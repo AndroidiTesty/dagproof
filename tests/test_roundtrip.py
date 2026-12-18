@@ -164,6 +164,29 @@ class ReadersAgree(unittest.TestCase):
             with self.subTest(data=data):
                 self.agree(data, "recorded case")
 
+    def test_bulk_skip_of_blank_lines(self):
+        # both readers skip blank and comment-only lines in bulk (judge run 1,
+        # 16 MiB of empty lines); every line that can hold an error is still read
+        cases = [
+            b"\xef\xbb\xbf\n\n# c\ntask a 1d\n",
+            b"\xef\xbb\xbf  task a 1d\n\n",
+            b"\n\n" + b" " * 4097 + b"\ntask a 1d\n",
+            b"task a 1d\n" + b" " * 4097,
+            b"task a 1d\n#" + b"x" * 4096 + b"\n",
+            b"task a 1d\n#" + b"x" * 4095 + b"\r\n",
+            b"\n# caf\xc3\xa9\n\n\t# \xff\ntask a 1d\n",
+            b"\n# \xef\xbb\xbf\ntask a 1d\n",
+            b"\n# a\x00\ntask a 1d\n",
+            b"\n \r\ntask a 1d\n\n\r\n# x\r",
+            b"\n\n\x0c\ntask a 1d\n",
+            b"\n\n\xe2\x80\xa8\ntask a 1d\n",                  # U+2028 is not a line end
+            b"task a 1d\n   \n\t\n  # x\ntask b 1d after a\n   task c 1d after b # z\n",
+            b"\n\n\n",
+        ]
+        for data in cases:
+            with self.subTest(data=data[:40]):
+                self.agree(data, "bulk skip")
+
     def test_limits_are_whole_file_errors_in_both(self):
         # D4: E105/E106 at 0:0 (held-out bad_73 and bad_74 cover the real limits)
         old = CR.MAX_TASKS, CR.MAX_DEPS, model.MAX_TASKS, model.MAX_DEPS
