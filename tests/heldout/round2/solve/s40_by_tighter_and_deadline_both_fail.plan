@@ -1,0 +1,3 @@
+deadline 5d
+task a 3d
+task b 3d after a by 4d

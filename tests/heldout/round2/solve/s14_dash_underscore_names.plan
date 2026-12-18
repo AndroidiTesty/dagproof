@@ -1,0 +1,7 @@
+task a-b 5d
+task a_b 7d
+task a--b 9d
+task a__b 2d
+task c 1d after a-b
+task d 1d after a_b
+task e 1d after a__b

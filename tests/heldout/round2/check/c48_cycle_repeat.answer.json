@@ -1,0 +1,1 @@
+{"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a", "b", "c", "a"]}

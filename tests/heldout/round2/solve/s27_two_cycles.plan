@@ -1,0 +1,5 @@
+task a 1d after b
+task b 1d after a
+task c 1d after e
+task d 1d after c
+task e 1d after d

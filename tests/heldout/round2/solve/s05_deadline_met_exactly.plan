@@ -1,0 +1,5 @@
+deadline 14d
+task s 1d
+task l 10d after s
+task r 2d after s
+task j 3d after l, r

@@ -1,0 +1,3 @@
+deadline 30d
+task a 5d
+task b 11d after a by 15d

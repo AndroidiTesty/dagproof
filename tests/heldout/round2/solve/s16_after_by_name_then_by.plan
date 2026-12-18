@@ -1,0 +1,3 @@
+task by 2d
+task x 1d after by
+task y 1d after by by 3d

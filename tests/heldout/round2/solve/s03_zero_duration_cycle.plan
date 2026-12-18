@@ -1,0 +1,4 @@
+task a 0d after c
+task b 0d after a
+task c 0d after b
+task d 5d

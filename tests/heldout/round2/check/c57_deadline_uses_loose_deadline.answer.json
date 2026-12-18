@@ -1,0 +1,1 @@
+{"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "b", "limit": 30, "chain": ["a", "b"], "length": 31}

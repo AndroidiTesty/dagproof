@@ -1,0 +1,1 @@
+{"dagproof": 1, "status": "feasible", "makespan": 8, "schedule": {"a": [0, 5], "b": [5, 8], "m": [8, 8]}, "critical_path": ["a", "b"]}

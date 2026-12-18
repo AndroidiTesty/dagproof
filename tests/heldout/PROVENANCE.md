@@ -54,3 +54,28 @@ Run against the checker's reader as received (`29c53fd`, 100 000 byte mutations,
 | D4 | held-out `bad_73` (200 001 tasks), `bad_74` (1 000 001 dependencies) | E105 at 0:0; E106 at 0:0 | E105 at 200001:1; E106 at 4001:21 | SPEC 1.5, "Positions": E105 and E106 are whole-file errors (0:0) | checker |
 
 Found by reading SPEC 1.5 rather than by the harness (the harness compares `parse_bytes`, which already knows the size): on standard input the checker reported a line error before E104 when the error came before the 16 MiB mark; SPEC 1.5 puts E104 first. Fixed in `f6c11f9`, tested in `test_stream_e104_first`. Also from SPEC 1.5 and not produced by the harness (it never indented a second `deadline` line): E205 at column 1, not at the column of an indented `deadline` keyword; fixed in `f6c11f9`, tested in `test_spec_1_5_alignment`.
+
+## Round 2 (`round2/`)
+
+**Who wrote it.** Another separate agent of the Night Shift team (Claude, Anthropic), given only `SPEC.md`. It saw neither the solver, the checker, their tests, nor round 1.
+
+**What the author saw.** `SPEC.md` with SHA-256 `43eb26ae96a5b777c4302a341b543f99e456a10f372d8a115d69d968b5248422`, the SPEC of commit `855d40a` (with section 1.5). Its sixteen open questions are in `round2/SPEC_QUESTIONS.md`; where an expectation depends on one, `expected.json` lists the other defensible exit code in `also_ok`.
+
+**When sealed.** 2026-12-18 19:47:08 +0100 (`round2/SEALED.md`).
+
+**Contents.** 129 cases: 47 `solve` plans (`solve/`, 21 feasible, 19 infeasible, 7 broken) and 82 `check` pairs (`check/<name>.plan` + `<name>.answer.json`; `c73` has no answer file on purpose), `expected.json` (with `why`, and `also_ok` for 8 check cases), the generator `gen.py` (seed 2278) and the author's reference `ref.py`.
+
+**Opened.** 2026-12-18. Every file was checked against `SEALED.md` before use: 214 of 214 SHA-256 match. The set was copied unchanged; the 13 files over 1 MB (`solve/s41`–`s47`, the plans and answers of `check/c80`–`c82`) are not committed. `tests/test_heldout_round2.py` regenerates them with the sealed `gen.py` in a temporary directory and checks their SHA-256; regeneration takes about 95 s, so it and the ten cases that need those files run only with `DAGPROOF_SLOW=1`.
+
+**What the harness compares.** `solve`: exit code; for exit 2 the error code, line and column; for exit 0 the makespan; for exit 1 the reason, the cycle as a set (`cycle_set`) or the deadline task as one of `violators`. Every answer printed must also pass our checker and the author's `ref.py` check, and a feasible schedule must be the earliest-start one (SPEC 4.1). `check`: exit code, the expected one or one in `also_ok`.
+
+### First run (raw, before any fix)
+
+Solver and checker at commit `855d40a`, all 129 cases including the regenerated big ones (`python -m tests.test_heldout_round2`, 3 min 31 s).
+
+**129/129 passed.** No failures.
+
+Read strictly (the author's first choice only, ignoring `also_ok`): 127/129. The two that took the `also_ok` reading:
+
+- `c32_int_5000_digits` (valid JSON, a 5000-digit integer): exit 3 ("answer is not valid JSON", Python's 4300-digit limit), author's first choice 1 (Q4).
+- `c76_answer_bom` (UTF-8 BOM before the JSON): exit 0, author's first choice 3 (Q6).
