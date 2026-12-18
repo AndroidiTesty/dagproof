@@ -44,8 +44,32 @@ ROUND2 = os.path.join(HERE, "heldout", "round2")
 BIG = 1024 * 1024
 SLOW = os.environ.get("DAGPROOF_SLOW") == "1"
 
-# ("solve" | "check", name) -> (replacement expectation, reason with the SPEC line).
-AMENDMENTS = {}
+# ("solve" | "check", name) -> (fields that replace the sealed ones, reason
+# with the SPEC line). See PROVENANCE.md, "Decisions after the first run".
+# SPEC 5.1 decides every ambiguity the author marked with `also_ok`, so those
+# eight cases are compared against the one decided exit code.
+_S51 = "SPEC 5.1 (added after held-out round 2), "
+AMENDMENTS = {
+    ("check", "c21_duplicate_schedule_key"): (
+        {"exit": 1, "also_ok": []}, _S51 + '"Duplicate keys": invalid answer, exit 1 (Q3)'),
+    ("check", "c22_duplicate_top_key"): (
+        {"exit": 1, "also_ok": []}, _S51 + '"Duplicate keys": invalid answer, exit 1 (Q3)'),
+    ("check", "c32_int_5000_digits"): (
+        {"exit": 1, "also_ok": []}, _S51 + '"Long integers": valid JSON, exit 1 with C105 (Q4)'),
+    ("check", "c34_nan"): (
+        {"exit": 3, "also_ok": []}, _S51 + '"The answer file": NaN is not JSON, exit 3 (Q5)'),
+    ("check", "c66_deadline_proof_on_cyclic_plan"): (
+        {"exit": 0, "also_ok": []}, _S51 + '"What is checked is the proof": a true deadline '
+        'proof on a cyclic plan is accepted (Q1)'),
+    ("check", "c67_deadline_chain_loops_cycle"): (
+        {"exit": 1, "also_ok": []}, "SPEC 4.2 and 5 (distinct, added after held-out round 2): "
+        "a deadline chain lists distinct tasks, C151 (Q2; sealed exit 0, also_ok 1)"),
+    ("check", "c75_broken_plan_and_bad_json"): (
+        {"exit": 2, "also_ok": []}, _S51 + '"Order": the plan is read first, exit 2 (Q7)'),
+    ("check", "c76_answer_bom"): (
+        {"exit": 0, "also_ok": []}, _S51 + '"The answer file": a single leading BOM is '
+        "accepted and ignored, as for plans (Q6; sealed exit 3, also_ok 0)"),
+}
 
 
 def sealed_hashes():
@@ -67,7 +91,7 @@ def expectations():
     with open(os.path.join(ROUND2, "expected.json"), encoding="utf-8") as f:
         exp = json.load(f)
     for (kind, name), (new, _reason) in AMENDMENTS.items():
-        exp[kind][name] = new
+        exp[kind][name] = dict(exp[kind][name], **new)
     return exp["solve"], exp["check"]
 
 

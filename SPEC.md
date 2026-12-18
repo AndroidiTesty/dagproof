@@ -65,6 +65,8 @@ task release 0d after test
 - Positions: E100 is reported at the line of the first invalid byte, column = number of valid characters before it on that line + 1. E103 at column 4097. E104, E105, E106 and E120 are whole-file errors (0:0); E106 counts `after` entries as written, duplicates included. A missing token (E114) is reported one column after the last non-blank character before any comment. E201 and E204 are reported at the later definition, column of the name; E202 at the repeated name; E203 at the unknown name; E205 at the later `deadline` line, column 1. A duration with a leading zero is E112 even if it is also too large.
 - On one line, text errors (E100, E101, E102, E103, E107) win over syntax errors (E110–E114) on that line, whatever their columns; among text errors the smaller column wins.
 - Which error is first: E104 (checked before reading), then errors found line by line in file order (all E1xx except E104, E105, E106, E120), then E105, E106, E120, then E2xx in file order.
+- (added after held-out round 2) "File order" means by line, then by column: of two E2xx errors on one line (for example E202 and E203 in one `after` list) the one with the smaller column is reported.
+- (added after held-out round 2) A name in an `after` list that matches a defined task only up to letter case (`after build` when only `Build` is defined) is E203 (unknown name), not E204: E204 is about two definitions.
 
 ## 2. Commands and exit codes
 
@@ -143,6 +145,7 @@ A task that depends on itself (`task a 1d after a`) is **not** an error: it is a
 ```
 
 - `schedule` maps every task to `[start, end]` with `end = start + duration`. It is the earliest-start schedule.
+- (added after held-out round 2) `solve` always prints the earliest-start schedule (every task starts when the last task in its `after` list ends, or on day 0). This describes what `solve` prints, not what makes an answer valid: `check` accepts any schedule that meets section 5, because what proves the makespan is the critical path, not the start days.
 - `makespan` is the largest `end` (0 if every task takes 0 days).
 - `critical_path` is the **proof that no schedule can be shorter**: a chain of tasks where each task is in the `after` list of the next one, the sum of their durations equals `makespan`, and so every valid schedule takes at least `makespan` days.
 
@@ -166,13 +169,28 @@ Deadline:
 
 If a plan has both a cycle and a missed deadline, the answer is the cycle.
 
+(added after held-out round 2) A deadline `chain` lists distinct tasks: a chain that goes round a cycle can reach any length and proves nothing. When several tasks miss their limit, a true proof for any of them is valid; `solve` names the task with the largest overrun (end minus limit), and among equal overruns the name that sorts first by code point. All numbers are exact integers; the largest value a valid plan can produce is 200 000 × 1 000 000 000 = 2 × 10^14.
+
 ## 5. check
 
 `check` reads the plan with the same rules (exit 2 on a broken plan) and the answer JSON, and accepts the answer (exit 0) only if every statement below is true. On failure it prints `<code> <message>` to standard error and exits 1.
 
 - Feasible answer: `dagproof` is `1`; every task of the plan appears in `schedule` exactly once and no other key does; every entry is two non-negative integers with `end = start + duration`; every task starts no earlier than every task in its `after` list ends; every task ends within its limit; `makespan` equals the largest end; `critical_path` is a non-empty chain of plan tasks where each is in the `after` list of the next, whose durations sum to `makespan`. (Plans whose makespan is 0 may give any single task as the critical path.)
 - Infeasible `cycle`: every element is a plan task, no task repeats, each is in the `after` list of the next, and the last is in the `after` list of the first.
-- Infeasible `deadline`: `task` is a plan task; `limit` equals the tighter of its `by` and the plan's `deadline` (a task with neither has no limit and the answer is invalid); `chain` is a chain of plan tasks ending with `task`; `length` is the sum of their durations; `length > limit`.
+- Infeasible `deadline`: `task` is a plan task; `limit` equals the tighter of its `by` and the plan's `deadline` (a task with neither has no limit and the answer is invalid); `chain` is a chain of distinct plan tasks ending with `task` (distinct: added after held-out round 2); `length` is the sum of their durations; `length > limit`.
 - Unknown keys at the top level are ignored. Numbers must be JSON integers (not `5.0`, not strings).
 
 `check` never calls the solver.
+
+### 5.1 Clarifications (added after held-out round 2)
+
+These answer the questions of the held-out round 2 author (`tests/heldout/round2/SPEC_QUESTIONS.md`) and of a first outside review; they change no earlier rule where the text above was clear.
+
+- **What is checked is the proof, not who wrote it.** `check` accepts any answer whose statements are true. It does not require the earliest-start schedule (see 4.1), and it accepts a true `deadline` proof for a plan that also has a cycle: "the answer is the cycle" in 4.2 says what `solve` prints.
+- **Order.** The plan is read first: a broken plan gives exit 2 even if the answer file is not valid JSON. A missing or unreadable answer file is exit 3.
+- **The answer file.** UTF-8. A single byte order mark at the very start is accepted and ignored, as for plans. `NaN`, `Infinity` and `-Infinity` are not JSON (exit 3). Valid JSON that is not an object (an array, a number) is an invalid answer (exit 1).
+- **Duplicate keys** in the top-level object or in `schedule` make the answer invalid (exit 1), not "not valid JSON": a task named twice does not appear "exactly once".
+- **Long integers.** An integer of any length is valid JSON. No value in a valid answer has more than 15 digits, so an integer with more than 20 digits where a number is required makes the answer invalid (exit 1), never exit 3. `-0` is the integer 0.
+- **Lists of tasks.** `cycle`, `chain` and `critical_path` must be non-empty; the elements of `cycle` and of `chain` are distinct.
+- **Keys the status does not use are ignored**, like unknown keys: for example `cycle` next to a `deadline` proof, or `"reason": null` in a feasible answer.
+

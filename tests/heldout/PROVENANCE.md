@@ -63,7 +63,7 @@ Found by reading SPEC 1.5 rather than by the harness (the harness compares `pars
 
 **When sealed.** 2026-12-18 19:47:08 +0100 (`round2/SEALED.md`).
 
-**Contents.** 129 cases: 47 `solve` plans (`solve/`, 21 feasible, 19 infeasible, 7 broken) and 82 `check` pairs (`check/<name>.plan` + `<name>.answer.json`; `c73` has no answer file on purpose), `expected.json` (with `why`, and `also_ok` for 8 check cases), the generator `gen.py` (seed 2278) and the author's reference `ref.py`.
+**Contents.** 129 cases: 47 `solve` plans (`solve/`, 21 feasible, 20 infeasible, 6 broken) and 82 `check` pairs (`check/<name>.plan` + `<name>.answer.json`; `c73` has no answer file on purpose), `expected.json` (with `why`, and `also_ok` for 8 check cases), the generator `gen.py` (seed 2278) and the author's reference `ref.py`.
 
 **Opened.** 2026-12-18. Every file was checked against `SEALED.md` before use: 214 of 214 SHA-256 match. The set was copied unchanged; the 13 files over 1 MB (`solve/s41`–`s47`, the plans and answers of `check/c80`–`c82`) are not committed. `tests/test_heldout_round2.py` regenerates them with the sealed `gen.py` in a temporary directory and checks their SHA-256; regeneration takes about 95 s, so it and the ten cases that need those files run only with `DAGPROOF_SLOW=1`.
 
@@ -79,3 +79,34 @@ Read strictly (the author's first choice only, ignoring `also_ok`): 127/129. The
 
 - `c32_int_5000_digits` (valid JSON, a 5000-digit integer): exit 3 ("answer is not valid JSON", Python's 4300-digit limit), author's first choice 1 (Q4).
 - `c76_answer_bom` (UTF-8 BOM before the JSON): exit 0, author's first choice 3 (Q6).
+
+### Decisions after the first run
+
+There were no failures, so no code was changed to pass this set. The author's sixteen questions (`round2/SPEC_QUESTIONS.md`) were all decided by the SPEC text or, where it was silent, by a clarification in SPEC.md marked "(added after held-out round 2)": section 1.5 (two bullets), 4.1, 4.2 and the new section 5.1. A first outside review ("judge run 1", a fresh clone at `855d40a`) asked for three of the same decisions; those are marked "found by judge run 1".
+
+| Q | Question | Decision | SPEC | Code change |
+|---|---|---|---|---|
+| 1 | true deadline proof on a cyclic plan | accepted (exit 0): `check` verifies the proof; "the cycle wins" says what `solve` prints | 5.1 "What is checked is the proof" | none |
+| 2 | deadline chain round a cycle | **rejected**, C151: the chain lists distinct tasks. Found by judge run 1 as well | 4.2, 5, 5.1 "Lists of tasks" | checker: C151, `test_deadline_chain_round_a_cycle_rejected` |
+| 3 | duplicate JSON keys | invalid answer, exit 1 (C104, as before) | 5.1 "Duplicate keys" | none |
+| 4 | integers over 4300 digits | **valid JSON, invalid answer: exit 1, C105** (was exit 3, Python's `int_max_str_digits` leaked into the exit code). Found by judge run 1 as well | 5.1 "Long integers" | checker: `parse_int` hook, numbers over 20 digits become a marker that fails with C105 where a number is required; `test_long_integers_are_invalid_answers_not_usage_errors` |
+| 5 | NaN / Infinity | not JSON, exit 3 (as before) | 5.1 "The answer file" | none |
+| 6 | BOM before the answer JSON | accepted and ignored, as for plans (exit 0, as before) | 5.1 "The answer file" | none |
+| 7 | broken plan and broken answer | exit 2, the plan is read first (as before) | 5.1 "Order" | none |
+| 8 | `-0` | the integer 0 (as before) | 5.1 "Long integers" | test only |
+| 9 | JSON that is not an object | invalid answer, exit 1, C101 (as before) | 5.1 "The answer file" | none |
+| 10 | empty `cycle` | invalid (C131, as before) | 5.1 "Lists of tasks" | none |
+| 11 | keys the status does not use | ignored like unknown keys (as before) | 5.1, last bullet | none |
+| 12 | earliest start: `solve` vs `check` | `solve` prints the earliest-start schedule; `check` accepts any valid schedule. Asked by judge run 1 to be said in the SPEC | 4.1, 5.1 "What is checked is the proof" | none |
+| 13 | which task a deadline proof names | any violator; `solve` names the largest overrun, ties by code point. Asked by judge run 1 (the example in 4.2 names another task than `solve`) | 4.2 | none |
+| 14 | integers over 2^53 | cannot occur in a valid plan (largest value 2e14); all numbers exact | 4.2 | none |
+| 15 | `after build` when only `Build` is defined | E203, not E204 | 1.5 | none |
+| 16 | two E2xx errors on one line | the smaller column (file order = line, then column) | 1.5 | none |
+
+**Amended: the eight cases with `also_ok`** are now compared against the single exit code SPEC 5.1 decides (`AMENDMENTS` in `tests/test_heldout_round2.py`, `expected.json` unchanged). Six keep the author's first choice (`c21`, `c22`, `c32`, `c34`, `c66`, `c75`); two take the author's alternative:
+
+- `c67_deadline_chain_loops_cycle`: exit 1 instead of 0 (also_ok 1). Reason: SPEC 4.2 and 5, a deadline `chain` lists distinct tasks (added after held-out round 2).
+- `c76_answer_bom`: exit 0 instead of 3 (also_ok 0). Reason: SPEC 5.1, "The answer file": a single leading BOM is accepted and ignored, as for plans.
+
+After the checker change (C151, C105): 129/129 with the amendments.
+

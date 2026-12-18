@@ -324,6 +324,16 @@ class Checks(unittest.TestCase):
         self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle",
                   "cycle": ["a", "b", "c", "a", "b", "c"]}, "C133", parse(CYC))
 
+    def test_deadline_chain_round_a_cycle_rejected(self):
+        # held-out round 2 c67 and judge run 1: a chain that goes round a cycle
+        # reaches any length and proves nothing (SPEC 4.2 and 5.1, C151)
+        pl = parse(b"deadline 100d\ntask a 1d after b\ntask b 1d after a\n")
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "a",
+                  "limit": 100, "chain": ["a", "b"] * 50 + ["a"], "length": 101}, "C151", pl)
+        pl = parse(b"deadline 2d\ntask a 2d after b\ntask b 1d after a\n")
+        self.ok(pl, {"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "a",
+                     "limit": 2, "chain": ["b", "a"], "length": 3})
+
     def test_cycle_shape_and_unknown(self):
         self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": []}, "C131", parse(CYC))
         self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["zz"]}, "C132", parse(CYC))
@@ -418,6 +428,24 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli(["check", p, self.f("a", '{"x": NaN}')])[0], 3)
         self.assertEqual(self.run_cli(["check", p, self.f("a", "[" * 100000)])[0], 3)
         self.assertEqual(self.run_cli(["check", p, self.f("a", b"\xff{}")])[0], 3)
+
+    def test_long_integers_are_invalid_answers_not_usage_errors(self):
+        # held-out round 2 c32 and judge run 1: a 5000-digit integer is valid
+        # JSON; Python 3.11+ refuses to convert it, which must not leak into
+        # the exit code (SPEC 5.1, "Long integers": exit 1, C105)
+        p = self.f("p", SAMPLE)
+        text = json.dumps(GOOD)
+        for digits in ("1" + "0" * 5000, "-" + "9" * 21, "1" + "0" * 20):
+            a = self.f("a", text.replace('"makespan": 19', '"makespan": ' + digits))
+            with self.subTest(digits=len(digits)):
+                code, err = self.run_cli(["check", p, a])
+                self.assertEqual(code, 1)
+                self.assertTrue(err.startswith("C105 "), err)
+        a = self.f("a", text.replace("[0, 5]", "[-0, 5]"))
+        self.assertEqual(self.run_cli(["check", p, a]), (0, ""))
+        # a long integer under a key the answer does not use is ignored
+        a = self.f("a", text[:-1] + ', "note": ' + "7" * 5000 + "}")
+        self.assertEqual(self.run_cli(["check", p, a]), (0, ""))
 
     def test_internal_error_no_traceback(self):
         orig = C.check

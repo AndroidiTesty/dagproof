@@ -14,6 +14,7 @@ Failure codes (one per distinct condition):
   C102 "dagproof" is missing or is not the integer 1
   C103 "status" is missing or is not "feasible" / "infeasible"
   C104 a duplicate key in the top-level object or in "schedule"
+  C105 a number has more than 20 digits (valid JSON, but no valid value is that large)
  feasible
   C110 "schedule" is missing or not an object
   C111 a plan task is missing from "schedule"
@@ -48,6 +49,7 @@ Failure codes (one per distinct condition):
   C148 "length" is missing or not a JSON integer
   C149 "length" != sum of the chain's durations
   C150 "length" <= "limit" (proves nothing)
+  C151 a task repeats in the chain (a chain round a cycle proves nothing)
 
 Decisions where SPEC section 5 leaves room:
 - The feasible schedule is not required to be the earliest-start one (section 5
@@ -60,6 +62,9 @@ Decisions where SPEC section 5 leaves room:
   valid proof); section 5 does not require the cycle to win.
 - Duplicate keys (only detectable when the JSON was loaded with
   load_answer / object_pairs_hook) fail with C104.
+- (SPEC 5.1, added after held-out round 2) A deadline chain must list distinct
+  tasks (C151); an integer with more than 20 digits is valid JSON and fails
+  with C105 where a number is required (exit 1, not a usage error).
 """
 
 import json
@@ -96,15 +101,40 @@ def _no_constant(name):
     raise ValueError(f"{name} is not valid JSON")
 
 
+class HugeInt:
+    """A JSON integer with more than MAX_INT_DIGITS digits. It is valid JSON
+    (SPEC 5.1, "Long integers"), so it must not become a usage error; it is
+    kept as this marker and fails with C105 where a number is required.
+    Python 3.11+ refuses int() on strings over 4300 digits, so such a number
+    is never converted."""
+    __slots__ = ("digits",)
+
+    def __init__(self, digits):
+        self.digits = digits
+
+
+MAX_INT_DIGITS = 20     # the largest valid value, 2e14, has 15 digits
+
+
+def _parse_int(s):
+    digits = len(s) - (s[0] == "-")
+    if digits > MAX_INT_DIGITS:
+        return HugeInt(digits)
+    return int(s)
+
+
 def load_answer(text):
     """Strict JSON load: keeps duplicate-key info, rejects NaN/Infinity. Raises ValueError."""
     try:
-        return json.loads(text, object_pairs_hook=_pairs_hook, parse_constant=_no_constant)
+        return json.loads(text, object_pairs_hook=_pairs_hook, parse_constant=_no_constant,
+                          parse_int=_parse_int)
     except RecursionError:
         raise ValueError("JSON nested too deeply")
 
 
 def _is_int(x):
+    if type(x) is HugeInt:
+        _fail("C105", f"a number with {x.digits} digits; no value in a valid answer is that large")
     return type(x) is int
 
 
@@ -281,6 +311,12 @@ def _check_deadline(tasks, deadline, ans):
     if limit != lim:
         _fail("C143", f"'limit' {limit} != {lim}")
     chain = _name_list(ans, "chain", "C144", "C145", tasks)
+    if len(set(chain)) != len(chain):
+        seen = set()
+        for x in chain:
+            if x in seen:
+                _fail("C151", f"task {x!r} repeats in the chain")
+            seen.add(x)
     _chain(chain, "chain", "C146", _Edges(tasks))
     if chain[-1] != task:
         _fail("C147", f"'chain' does not end with {task!r}")
