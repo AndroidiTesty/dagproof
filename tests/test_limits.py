@@ -42,6 +42,7 @@ def chain_text(n, reverse=False):
 
 
 class BigPlans(unittest.TestCase):
+    @unittest.skipUnless(SLOW, "about 3 s; 200 000 tasks are solved in TaskLimit; set DAGPROOF_SLOW=1")
     def test_100k_tasks(self):
         text = make_plan(100_000, 1)
         r = timed("100k tasks", text.encode("ascii"))

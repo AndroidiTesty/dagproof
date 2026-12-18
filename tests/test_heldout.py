@@ -27,7 +27,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.helpers import HERE, run
+from tests.helpers import HERE, SLOW, run
 
 ROUND1 = os.path.join(HERE, "heldout", "round1")
 BIG = 1024 * 1024
@@ -93,6 +93,21 @@ class GeneratedSet:
         if cls._dir is not None:
             cls._tmp.cleanup()
             cls._dir = None
+
+
+def generated(name):
+    """True for the 9 plans over 1 MB that are not committed and that gen.py
+    regenerates (the limit and big-chain cases; a local copy may exist).
+    Solving and reading them takes about 20 s, so the default run skips them
+    in the loops below and DAGPROOF_SLOW=1 runs them; tests/test_limits.py
+    covers the same limits at full size."""
+    p = os.path.join(ROUND1, name)
+    return not os.path.exists(p) or os.path.getsize(p) > BIG
+
+
+def fast_subset(names):
+    """All names with DAGPROOF_SLOW=1, otherwise the committed ones."""
+    return [n for n in names if SLOW or not generated(n)]
 
 
 def plan_path(name):
@@ -190,9 +205,12 @@ class Sealed(unittest.TestCase):
 
 class Solve(unittest.TestCase):
     def test_every_plan(self):
-        for name, exp in sorted(expectations().items()):
+        exp = expectations()
+        names = fast_subset(sorted(exp))
+        self.assertEqual(len(names), 118 if SLOW else 109)
+        for name in names:
             with self.subTest(name=name):
-                self.assertEqual(compare(name, exp), [])
+                self.assertEqual(compare(name, exp[name]), [])
 
     def test_no_good_plan_rejected(self):
         exp = expectations()

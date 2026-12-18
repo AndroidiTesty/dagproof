@@ -22,7 +22,7 @@ from dagproof import check_reader as CR
 from dagproof import model
 from dagproof.errors import PlanError
 from tests.helpers import EXAMPLES, HOSTILE, run, solve_bytes
-from tests.test_heldout import clear_cache, expectations, plan_path, solved
+from tests.test_heldout import clear_cache, expectations, fast_subset, plan_path, solved
 from tests.test_properties import HostileMutations, random_graph, render
 
 
@@ -131,7 +131,8 @@ class ReadersAgree(unittest.TestCase):
                 self.agree(read(p), p)
 
     def test_heldout_round1(self):
-        for name in sorted(expectations()):
+        # the 8 generated plans over 1 MB only with DAGPROOF_SLOW=1 (fast_subset)
+        for name in fast_subset(sorted(expectations())):
             with self.subTest(plan=name):
                 self.agree(read(plan_path(name)), name, heldout_checker_parse(name))
 
@@ -243,7 +244,9 @@ class RoundTrip(unittest.TestCase):
                 self.solve_then_check(read(p), p)
 
     def test_heldout_round1(self):
-        for name, exp in sorted(expectations().items()):
+        exp_all = expectations()
+        for name in fast_subset(sorted(exp_all)):
+            exp = exp_all[name]
             if exp["exit"] == 2:
                 continue
             with self.subTest(plan=name):
