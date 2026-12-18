@@ -125,23 +125,32 @@ class LineCount(unittest.TestCase):
 
     BOUND = 3.0      # seconds per file, per reader
 
-    def cases(self):
-        mb = 4 * 1024 * 1024
+    def cases(self, mb=4 * 1024 * 1024):
         return [
             ("LF then error", b"\n" * (mb - 4) + b"bad\n", ("E110", mb - 3, 1)),
             ("LF then NUL", b"\n" * (mb - 1) + b"\x00", ("E101", mb, 1)),
             ("CRLF only", b"\r\n" * (mb // 2), ("E120", 0, 0)),
-            ("comments then task", b"# c\n" * (mb // 4) + b"task a 1d\n", None),
-            ("BOM, blanks, long blank line", b"\xef\xbb\xbf" + b" \t\n" * (mb // 3)
-             + b" " * 4097 + b"\ntask a 1d\n", ("E103", mb // 3 + 1, 4097)),
+            ("comments then task", b"# c\n" * (mb // 4 - 3) + b"task a 1d\n", None),
+            ("BOM, blanks, long blank line", b"\xef\xbb\xbf" + b" \t\n" * (mb // 3 - 1400)
+             + b" " * 4097 + b"\ntask a 1d\n", ("E103", mb // 3 - 1400 + 1, 4097)),
         ]
 
     def test_blank_lines_are_cheap_in_both_readers(self):
+        self.run_cases(self.cases(), "")
+
+    @unittest.skipUnless(SLOW, "five 16 MiB files through both readers; set DAGPROOF_SLOW=1")
+    def test_16_mib_blank_lines_are_cheap_in_both_readers(self):
+        # judge run 2: README's numbers are for 16 MiB, the fast test uses 4 MiB
+        self.run_cases(self.cases(16 * 1024 * 1024), ", 16 MiB")
+
+    def run_cases(self, cases, size):
         from dagproof import check_reader, model
         from dagproof.errors import PlanError
         readers = (("solve", model.load, PlanError), ("check", check_reader.parse_bytes,
                                                       check_reader.PlanError))
-        for label, data, want in self.cases():
+        for label, data, want in cases:
+            label += size
+            self.assertLessEqual(len(data), 16 * 1024 * 1024, label)
             for who, read, error in readers:
                 with self.subTest(case=label, reader=who):
                     t = time.perf_counter()

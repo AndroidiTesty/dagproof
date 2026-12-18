@@ -288,7 +288,7 @@ class InternalError(unittest.TestCase):
         for exc in (RuntimeError("boom"), MemoryError(), RecursionError(), KeyError("x"),
                     ZeroDivisionError()):
             with self.subTest(exc=type(exc).__name__):
-                with mock.patch("dagproof.__main__.solve", side_effect=exc):
+                with mock.patch("dagproof.solve.solve", side_effect=exc):
                     r = run(["-"], b"task a 1d\n")
                 self.assertEqual(r.code, 2)
                 self.assertEqual(r.error, ("E900", 0, 0))

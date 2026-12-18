@@ -14,10 +14,10 @@ import sys
 
 from .errors import (EXIT_BROKEN, EXIT_INFEASIBLE, EXIT_OK, EXIT_USAGE,
                      PlanError, UsageError)
-from .model import load
-from .proof import render
-from .reader import MAX_FILE_BYTES
-from .solve import Feasible, solve
+
+# The solver modules (reader, model, solve, proof) are imported in cmd_solve
+# only, so `check` runs without them ever being loaded (tests/test_check.py,
+# Independence.test_check_runs_with_the_solver_modules_blocked).
 
 USAGE = """usage: python -m dagproof solve <plan>
        python -m dagproof check <plan> <answer>
@@ -28,6 +28,7 @@ USAGE = """usage: python -m dagproof solve <plan>
 
 def read_input(path, stdin):
     """Raw bytes of the plan, at most one byte over the size limit."""
+    from .reader import MAX_FILE_BYTES
     if path == "-":
         return stdin.read(MAX_FILE_BYTES + 1)
     try:
@@ -54,6 +55,9 @@ def _reason(e):
 
 
 def cmd_solve(path, stdin, stdout):
+    from .model import load
+    from .proof import render
+    from .solve import Feasible, solve
     plan = load(read_input(path, stdin))
     result = solve(plan)
     stdout.write(render(plan, result).encode("utf-8"))

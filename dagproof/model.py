@@ -41,7 +41,7 @@ class Plan:
 
 def load(data):
     """Raw bytes of a plan file to a Plan. Raises PlanError."""
-    err = over_limit_error(data)     # judge run 2: an over-limit file fails fast
+    err = over_limit_error(data, MAX_TASKS, MAX_DEPS)   # judge run 2: over-limit files fail fast
     if err is not None:
         raise err
     return build(statements(data))

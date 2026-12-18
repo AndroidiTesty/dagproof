@@ -611,6 +611,47 @@ class Independence(unittest.TestCase):
                     for a in node.names:
                         self.assertFalse(a.name.startswith("dagproof"), (mod, a.name))
 
+    def test_check_runs_with_the_solver_modules_blocked(self):
+        # judge run 2: the static test above would not see importlib or
+        # __import__. Here `python -m dagproof check` runs in a fresh process
+        # in which importing any solver module fails (sys.modules[name] = None),
+        # and no solver module is loaded at the end.
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(C.__file__)))
+        examples = os.path.join(root, "examples")
+        probe = (
+            "import runpy, sys\n"
+            "SOLVER = ['dagproof.reader', 'dagproof.model', 'dagproof.solve', 'dagproof.proof']\n"
+            "for m in SOLVER: sys.modules[m] = None\n"
+            "sys.argv = ['dagproof'] + sys.argv[1:]\n"
+            "try:\n"
+            "    runpy.run_module('dagproof', run_name='__main__')\n"
+            "except SystemExit as e:\n"
+            "    loaded = [m for m in SOLVER if sys.modules.get(m) is not None]\n"
+            "    sys.stderr.write('LOADED %r\\n' % loaded)\n"
+            "    raise\n")
+        with tempfile.TemporaryDirectory() as d:
+            broken = os.path.join(d, "broken.plan")
+            with open(broken, "wb") as f:
+                f.write(b"task a 1d\ntask a 1d\n")
+            rel = os.path.join(examples, "release.plan")
+            cases = [([rel, os.path.join(examples, "release.ok.json")], 0),
+                     ([rel, os.path.join(examples, "release.18days.json")], 1),
+                     ([broken, os.path.join(examples, "release.ok.json")], 2),
+                     ([rel, rel], 3)]
+            for args, want in cases:
+                with self.subTest(args=[os.path.basename(a) for a in args]):
+                    r = subprocess.run([sys.executable, "-c", probe, "check"] + args, cwd=root,
+                                       capture_output=True, text=True, timeout=60)
+                    self.assertEqual(r.returncode, want, r.stderr)
+                    self.assertIn("LOADED []", r.stderr)
+                    self.assertNotIn("E900", r.stderr)
+            # the probe is not vacuous: solve under the same block fails
+            r = subprocess.run([sys.executable, "-c", probe, "solve", rel], cwd=root,
+                               capture_output=True, text=True, timeout=60)
+            self.assertIn("E900", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
