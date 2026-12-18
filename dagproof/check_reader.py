@@ -10,22 +10,24 @@ parse_bytes(data) / parse_stream(fp) / parse_path(path) -> (tasks, deadline)
     deadline: int or None
 Raises PlanError(code, line, col, message); line/col are 1-based, 0/0 for whole-file errors.
 
-Decisions where SPEC leaves room (documented, deliberate):
-- Errors are reported in file order as lines are read. Within one line, the
-  byte-level errors (E100, E101, E102, E107) and E103 compete by column (E103
-  sits at column 4097); any of them beats a syntax error on the same line.
-- E203 (undefined reference) and E120 (no tasks) can only be known at end of
-  file, so they are reported only when every line is otherwise clean. E203
-  points to the first reference (in file order) to a name that is never defined.
-- E104: a path is measured by its size before reading; a stream reports E104 as
-  soon as more than 16 MiB has been read.
+Decisions where SPEC leaves room (documented, deliberate; aligned with SPEC 1.5
+on integration, see tests/heldout/PROVENANCE.md, "Checker aligned with SPEC 1.5"):
+- Error order (SPEC 1.5): E104 first (the size is known before any line is
+  parsed), then line errors in file order, then E105, E106, E120 (all 0:0),
+  then the E2xx error at the smallest (line, column).
+- Within one line, the byte-level errors (E100, E101, E102, E107) and E103
+  compete by column (E103 sits at column 4097); any of them beats a syntax
+  error on the same line.
+- E203 points to the first reference (in file order) to a name that is never
+  defined.
 - Leading and trailing spaces/tabs on a line are allowed.
+- Only spaces and tabs separate tokens; a comma separates names only inside the
+  `after` list (`task a,b 1d` is an invalid name, `by 5d,` an invalid duration).
 - Where a name is expected any word counts as a name (keywords are not reserved);
   after a dependency name a bare word `by` starts the `by` clause.
-- E105 is reported at the 200 001st task definition (column of `task`), E106 at
-  the dependency that crosses 1 000 000, E205 at the second `deadline` (its
-  keyword column), E201/E204 at the later definition's name, E202 at the
-  repeated name.
+- E205 at the second `deadline` line, column 1; E201/E204 at the later
+  definition's name, E202 at the repeated name. E106 counts `after` entries as
+  written, duplicates included.
 - A missing token (E114) is reported at the column just after the last
   non-blank character before the comment / line end.
 """
@@ -82,8 +84,8 @@ def _byte_level(raw, lineno, final_no_lf):
 
 
 def _lex(text):
-    """Return list of (kind, value, col) with kind 'w' (word) or ',' and the end column."""
-    toks = []
+    """Words separated by spaces/tabs, up to a comment: list of (word, col), end column."""
+    words = []
     n = len(text)
     i = 0
     end_col = 1
@@ -94,25 +96,42 @@ def _lex(text):
         if c == " " or c == "\t":
             i += 1
             continue
-        if c == ",":
-            toks.append((",", ",", i + 1))
-            i += 1
-            end_col = i + 1
-            continue
         j = i
-        while j < n and text[j] not in " \t,#":
+        while j < n and text[j] not in " \t#":
             j += 1
-        toks.append(("w", text[i:j], i + 1))
+        words.append((text[i:j], i + 1))
         i = j
         end_col = j + 1
-    return toks, end_col
+    return words, end_col
+
+
+def _after_tokens(words, k):
+    """Comma-split tokens of the `after` list, starting in words[k] just after
+    the keyword `after`: list of (kind, value, col, word_index)."""
+    out = []
+    first = True
+    for wi in range(k, len(words)):
+        word, col = words[wi]
+        i = 5 if first else 0
+        first = False
+        while i < len(word):
+            if word[i] == ",":
+                out.append((",", ",", col + i, wi))
+                i += 1
+                continue
+            j = word.find(",", i)
+            if j < 0:
+                j = len(word)
+            out.append(("w", word[i:j], col + i, wi))
+            i = j
+    return out
 
 
 def _duration(tok, end_col):
     if tok is None:
         raise PlanError("E114", 0, end_col, "missing duration")
-    kind, val, col = tok
-    if kind != "w" or not _DUR_RE.match(val):
+    val, col = tok
+    if not _DUR_RE.match(val):
         raise PlanError("E112", 0, col, f"invalid duration {val!r}")
     if len(val) > 11 or int(val[:-1]) > MAX_DUR:
         raise PlanError("E113", 0, col, "duration larger than 1 000 000 000")
@@ -122,8 +141,8 @@ def _duration(tok, end_col):
 def _name(tok, end_col, what):
     if tok is None:
         raise PlanError("E114", 0, end_col, f"missing {what}")
-    kind, val, col = tok
-    if kind != "w" or len(val) > 64 or not _NAME_RE.match(val):
+    val, col = tok
+    if len(val) > 64 or not _NAME_RE.match(val):
         raise PlanError("E111", 0, col, f"invalid name {val!r}")
     return val, col
 
@@ -134,7 +153,9 @@ class _Reader:
         self.lower = {}
         self.deadline = None
         self.deadline_seen = False
+        self.ntasks = 0
         self.ndeps = 0
+        self.first_e2 = None       # first E201/E202/E204/E205 in file order
         self.undefined_first = {}  # name -> (line, col) of first reference while undefined
 
     def statement(self, text, lineno):
@@ -149,20 +170,25 @@ class _Reader:
                 e.args = (f"{e.line}:{e.col}: {e.code} {e.message}",)
             raise
 
+    def _e2(self, code, line, col, message):
+        if self.first_e2 is None:
+            self.first_e2 = PlanError(code, line, col, message)
+
     def _statement(self, toks, end_col, lineno):
-        kind, kw, kwcol = toks[0]
+        kw, kwcol = toks[0]
         n = len(toks)
         nxt = lambda k: toks[k] if k < n else None
-        if kind == "w" and kw == "deadline":
+        if kw == "deadline":
             d = _duration(nxt(1), end_col)
             if n > 2:
-                raise PlanError("E114", lineno, toks[2][2], "extra token")
+                raise PlanError("E114", lineno, toks[2][1], "extra token")
             if self.deadline_seen:
-                raise PlanError("E205", lineno, kwcol, "more than one deadline line")
+                self._e2("E205", lineno, 1, "more than one deadline line")
+                return
             self.deadline_seen = True
             self.deadline = d
             return
-        if not (kind == "w" and kw == "task"):
+        if kw != "task":
             raise PlanError("E110", lineno, kwcol, "unknown statement")
         name, ncol = _name(nxt(1), end_col, "task name")
         dur = _duration(nxt(2), end_col)
@@ -171,78 +197,94 @@ class _Reader:
         depcols = []
         by = None
         t = nxt(k)
-        if t is not None and t[0] == "w" and t[1] == "after":
-            k += 1
+        if t is not None and (t[0] == "after" or t[0].startswith("after,")):
+            sub = _after_tokens(toks, k)
+            m = 0
             while True:
-                t = nxt(k)
+                t = sub[m] if m < len(sub) else None
                 if t is None:
                     raise PlanError("E114", lineno, end_col, "missing name in after list")
                 if t[0] == ",":
                     raise PlanError("E114", lineno, t[2], "empty item in after list")
-                d, dcol = _name(t, end_col, "name")
+                d, dcol = _name((t[1], t[2]), end_col, "name")
                 deps.append(d)
                 depcols.append(dcol)
-                k += 1
-                t = nxt(k)
-                if t is not None and t[0] == ",":
-                    k += 1
-                    nt = nxt(k)
-                    if nt is None:
-                        raise PlanError("E114", lineno, end_col, "empty item in after list")
-                    if nt[0] == ",":
-                        raise PlanError("E114", lineno, nt[2], "empty item in after list")
+                m += 1
+                if m < len(sub) and sub[m][0] == ",":
+                    m += 1
                     continue
+                k = t[3] + 1   # a list item always ends its word
                 break
         t = nxt(k)
-        if t is not None and t[0] == "w" and t[1] == "by":
+        if t is not None and t[0] == "by":
             by = _duration(nxt(k + 1), end_col)
             k += 2
         t = nxt(k)
         if t is not None:
-            if t[0] == "w" and t[1] == "after":
-                raise PlanError("E114", lineno, t[2], "'by' before 'after'")
-            raise PlanError("E114", lineno, t[2], "extra token")
-        # semantic, line-local checks
-        if len(self.tasks) >= MAX_TASKS:
-            raise PlanError("E105", lineno, kwcol, "more than 200 000 tasks")
+            if t[0] == "after":
+                raise PlanError("E114", lineno, t[1], "'by' before 'after'")
+            raise PlanError("E114", lineno, t[1], "extra token")
+        # counts (E105/E106 are whole-file errors, reported after all line errors)
+        self.ntasks += 1
+        self.ndeps += len(deps)
+        if self.ntasks > MAX_TASKS or self.ndeps > MAX_DEPS:
+            return
+        # ambiguity checks (E2xx), reported after E105/E106/E120 in file order
         if name in self.tasks:
-            raise PlanError("E201", lineno, ncol, f"task {name!r} defined twice")
-        low = name.lower()
-        if low in self.lower:
-            raise PlanError("E204", lineno, ncol,
-                            f"task names {self.lower[low]!r} and {name!r} differ only in case")
+            self._e2("E201", lineno, ncol, f"task {name!r} defined twice")
+        else:
+            low = name.lower()
+            if low in self.lower:
+                self._e2("E204", lineno, ncol,
+                         f"task names {self.lower[low]!r} and {name!r} differ only in case")
+            else:
+                self.lower[low] = name
+            self.tasks[name] = (dur, deps, by)
         seen = set()
         for d, dcol in zip(deps, depcols):
             if d in seen:
-                raise PlanError("E202", lineno, dcol, f"dependency {d!r} listed twice")
+                self._e2("E202", lineno, dcol, f"dependency {d!r} listed twice")
             seen.add(d)
-            self.ndeps += 1
-            if self.ndeps > MAX_DEPS:
-                raise PlanError("E106", lineno, dcol, "more than 1 000 000 dependencies")
-        self.tasks[name] = (dur, deps, by)
-        self.lower[low] = name
         self.undefined_first.pop(name, None)
         for d, dcol in zip(deps, depcols):
             if d not in self.tasks and d not in self.undefined_first:
                 self.undefined_first[d] = (lineno, dcol)
 
     def finish(self):
-        if self.undefined_first:
-            name, (ln, col) = min(self.undefined_first.items(), key=lambda kv: kv[1])
-            raise PlanError("E203", ln, col, f"after names undefined task {name!r}")
+        if self.ntasks > MAX_TASKS:
+            raise PlanError("E105", 0, 0, "more than 200 000 tasks")
+        if self.ndeps > MAX_DEPS:
+            raise PlanError("E106", 0, 0, "more than 1 000 000 dependencies")
         if not self.tasks:
             raise PlanError("E120", 0, 0, "the plan has no tasks")
+        err = self.first_e2
+        if self.undefined_first:
+            name, (ln, col) = min(self.undefined_first.items(), key=lambda kv: kv[1])
+            if err is None or (ln, col) < (err.line, err.col):
+                err = PlanError("E203", ln, col, f"after names undefined task {name!r}")
+        if err is not None:
+            raise err
         return self.tasks, self.deadline
 
 
 def parse_stream(fp, size_known=False):
-    """fp: binary file object. Reads line by line, never the whole file at once."""
+    """fp: binary file object.
+
+    Unless the size is already known to be within the limit, the stream is read
+    up to one byte over the limit first: E104 comes before every other error
+    (SPEC 1.5), so no line may be judged before the size is known."""
+    if not size_known:
+        data = fp.read(MAX_FILE + 1)
+        if len(data) > MAX_FILE:
+            raise PlanError("E104", 0, 0, "file larger than 16 MiB")
+        import io
+        fp = io.BytesIO(data)
     r = _Reader()
     total = 0
     lineno = 0
     first = True
     while True:
-        raw = fp.readline(MAX_FILE + 2 - total) if not size_known else fp.readline()
+        raw = fp.readline()
         if not raw:
             break
         total += len(raw)

@@ -137,11 +137,42 @@ class PlanErrors(unittest.TestCase):
         old_t, old_d = P.MAX_TASKS, P.MAX_DEPS
         try:
             P.MAX_TASKS, P.MAX_DEPS = 2, 3
-            self.err(b"task a 0d\ntask b 0d\ntask c 0d\n", "E105", 3, 1)
+            # SPEC 1.5: E105 and E106 are whole-file errors (0:0)
+            self.err(b"task a 0d\ntask b 0d\ntask c 0d\n", "E105", 0, 0)
             P.MAX_TASKS = 10
-            self.err(b"task a 0d\ntask b 0d after a\ntask c 0d after a, b, x\ntask x 0d\n", "E106", 3, 23)
+            self.err(b"task a 0d\ntask b 0d after a\ntask c 0d after a, b, x\ntask x 0d\n", "E106", 0, 0)
+            # duplicates count (SPEC 1.5), E106 wins over the E202 it hides
+            self.err(b"task a 0d\ntask b 0d after a, a, a, a\n", "E106", 0, 0)
+            # a later line error wins over E105 (line errors come first)
+            P.MAX_TASKS = 2
+            self.err(b"task a 0d\ntask b 0d\ntask c 0d\ntask 9 0d\n", "E111", 4, 6)
         finally:
             P.MAX_TASKS, P.MAX_DEPS = old_t, old_d
+
+    def test_spec_1_5_alignment(self):
+        """Changes made on integration to follow SPEC 1.5 (see PROVENANCE.md)."""
+        # E205 at column 1 even when the line is indented
+        self.err(b"deadline 1d\ntask a 1d\n  deadline 2d\n", "E205", 3, 1)
+        # E120 comes before E2xx; E2xx in file order (E203 before a later E201)
+        self.err(b"deadline 1d\ndeadline 2d\n", "E120", 0, 0)
+        self.err(b"task a 1d after x\ntask a 1d\n", "E203", 1, 17)
+        self.err(b"task a 1d\ntask a 1d\ntask b 1d after x\n", "E201", 2, 6)
+        # a later syntax error wins over an earlier E2xx
+        self.err(b"task a 1d\ntask a 1d\ntask 9 1d\n", "E111", 3, 6)
+        # a comma separates only inside the after list
+        self.err(b"task a,b 1d\n", "E111", 1, 6)
+        self.err(b"task a 1d,\n", "E112", 1, 8)
+        self.err(b"deadline 5d,\ntask a 1d\n", "E112", 1, 10)
+        self.err(b"task b 1d\ntask a 1d after b by 5d,\n", "E112", 2, 22)
+        self.err(b"task a 1d after,b\ntask b 1d\n", "E114", 1, 16)
+        tasks, _ = parse(b"task a 1d after b,c ,d\t,\te by 3d\ntask b 1d\ntask c 1d\ntask d 1d\ntask e 1d\n")
+        self.assertEqual(tasks["a"], (1, ["b", "c", "d", "e"], 3))
+
+    def test_stream_e104_first(self):
+        """E104 is checked before any line (SPEC 1.5), also on a stream."""
+        with self.assertRaises(P.PlanError) as cm:
+            P.parse_stream(io.BytesIO(b"task 9 1d\n" + b"#" * (16 * 1024 * 1024)))
+        self.assertEqual(cm.exception.code, "E104")
 
     def test_stream_e104(self):
         with self.assertRaises(P.PlanError) as cm:
