@@ -3,7 +3,8 @@
 Error order follows SPEC 1.5: E104 (size, checked on the raw bytes before
 decoding), then line by line in file order the text errors (E100-E103, E107,
 from split_lines) and syntax errors (E110-E114, from parse_line); within one
-line the smaller column wins.
+line a text error wins over a syntax error (the text of the line is not
+valid, so its syntax means nothing; see stavba question Q1).
 
 Columns are 1-based and count characters (code points) of the line after the
 byte order mark is removed.
@@ -302,18 +303,12 @@ def statements(data):
     """Yield the statements of a plan file (raw bytes), in file order.
 
     Raises the first line-level error: lines are examined in file order, and
-    within one line the error at the smaller column wins, whether it is a
-    text error (E100-E103, E107) or a syntax error (E110-E114).
+    within one line a text error (E100-E103, E107) wins over a syntax error
+    (E110-E114).
     """
     for i, (text, text_err) in enumerate(split_lines(data)):
-        lineno = i + 1
-        try:
-            st = parse_line(text, lineno)
-        except PlanError as syntax_err:
-            if text_err is not None and text_err.col <= syntax_err.col:
-                raise text_err
-            raise
         if text_err is not None:
             raise text_err
+        st = parse_line(text, i + 1)
         if st is not None:
             yield st

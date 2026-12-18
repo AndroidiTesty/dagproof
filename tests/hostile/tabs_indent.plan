@@ -1,0 +1,3 @@
+	task	a	1d	after	b	,	c	
+  task b 0d
+task c 0d	 # tab before comment

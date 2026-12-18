@@ -1,0 +1,4 @@
+task task 1d
+task after 2d after task
+task by 3d after after by 10d
+task deadline 0d after by
