@@ -1,0 +1,428 @@
+"""Tests for the independent checker: dagproof/check_reader.py, dagproof/check.py
+and `python -m dagproof check` (unittest, standard library only).
+
+Written by the checker author together with the checker (originally against
+plan.py, check.py and cli_check.py); imports adapted on integration."""
+
+import copy
+import io
+import json
+import os
+import tempfile
+import unittest
+
+from dagproof import check as C
+from dagproof import check_reader as P
+from dagproof.__main__ import main as dagproof_main
+
+SAMPLE = b"""# a small release
+deadline 30d
+task design 5d
+task build 10d after design
+task docs 3d after design
+task test 4d after build, docs by 25d
+task release 0d after test
+"""
+
+GOOD = {
+    "dagproof": 1, "status": "feasible", "makespan": 19,
+    "schedule": {"design": [0, 5], "build": [5, 15], "docs": [5, 8],
+                 "test": [15, 19], "release": [19, 19]},
+    "critical_path": ["design", "build", "test", "release"],
+}
+
+CYC = b"task a 1d after c\ntask b 2d after a\ntask c 3d after b\ntask d 1d\n"
+DL = b"task design 5d\ntask build 10d after design\ntask test 4d after build by 18d\n"
+DL_GOOD = {"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "test",
+           "limit": 18, "chain": ["design", "build", "test"], "length": 19}
+
+
+def parse(b):
+    return P.parse_bytes(b)
+
+
+class PlanErrors(unittest.TestCase):
+    def err(self, data, code, line=None, col=None):
+        with self.assertRaises(P.PlanError) as cm:
+            parse(data)
+        e = cm.exception
+        self.assertEqual(e.code, code, str(e))
+        if line is not None:
+            self.assertEqual((e.line, e.col), (line, col), str(e))
+
+    def test_sample_ok(self):
+        tasks, dl = parse(SAMPLE)
+        self.assertEqual(dl, 30)
+        self.assertEqual(tasks["test"], (4, ["build", "docs"], 25))
+        self.assertEqual(tasks["release"], (0, ["test"], None))
+
+    def test_bom_crlf_comments_ok(self):
+        tasks, dl = parse(b"\xef\xbb\xbftask a 1d # c\r\n\t task b 2d after a ,a2\n\ntask a2 0d")
+        self.assertEqual(tasks["b"], (2, ["a", "a2"], None))
+        self.assertIsNone(dl)
+
+    def test_forward_ref_and_self_loop_ok(self):
+        tasks, _ = parse(b"task a 1d after b, a\ntask b 1d\n")
+        self.assertEqual(tasks["a"][1], ["b", "a"])
+
+    def test_invalid_utf8(self):
+        self.err(b"task a 1d\ntask \xc3\xa9\xff 1d\n", "E100", 2, 7)
+
+    def test_nul(self):
+        self.err(b"task a\x00 1d\n", "E101", 1, 7)
+
+    def test_lone_cr(self):
+        self.err(b"task a 1d\rtask b 1d\n", "E102", 1, 10)
+
+    def test_lone_cr_at_eof(self):
+        self.err(b"task a 1d\r", "E102", 1, 10)
+
+    def test_line_too_long(self):
+        self.err(b"task a 1d #" + b"x" * 4086 + b"\n", "E103", 1, 4097)
+        parse(b"task a 1d #" + b"x" * 4085 + b"\n")  # exactly 4096 ok
+
+    def test_column_counts_characters(self):
+        self.err("# é\ntask é 1d\n".encode(), "E111", 2, 6)
+        self.err("task a 1d # é\x00\n".encode(), "E101", 1, 14)
+
+    def test_file_too_big(self):
+        self.err(b"#" * (16 * 1024 * 1024) + b"\n", "E104", 0, 0)
+
+    def test_bom_elsewhere(self):
+        self.err(b"task a 1d\n\xef\xbb\xbftask b 1d\n", "E107", 2, 1)
+        self.err(b"\xef\xbb\xbf\xef\xbb\xbftask a 1d\n", "E107", 1, 1)
+
+    def test_unknown_statement(self):
+        self.err(b"  Task a 1d\n", "E110", 1, 3)
+
+    def test_invalid_names(self):
+        self.err(b"task 9a 1d\n", "E111", 1, 6)
+        self.err(b"task " + b"a" * 65 + b" 1d\n", "E111", 1, 6)
+        parse(b"task " + b"a" * 64 + b" 1d\n")
+
+    def test_invalid_durations(self):
+        for bad in (b"05d", b"5", b"-1d", b"5.0d", b"5D", b"\xd9\xa3d"):
+            self.err(b"task a " + bad + b"\n", "E112", 1, 8)
+        self.err(b"task a 5 d\n", "E112", 1, 8)
+        self.err(b"task a 1000000001d\n", "E113", 1, 8)
+        self.err(b"task a 99999999999999999999d\n", "E113", 1, 8)
+        parse(b"task a 1000000000d\n")
+
+    def test_syntax(self):
+        self.err(b"task a\n", "E114", 1, 7)
+        self.err(b"task a 1d after\n", "E114", 1, 16)
+        self.err(b"task a 1d after b,,c\n", "E114", 1, 19)
+        self.err(b"task a 1d after b,\n", "E114", 1, 19)
+        self.err(b"task a 1d by 3d after b\n", "E114", 1, 17)
+        self.err(b"task a 1d x\n", "E114", 1, 11)
+        self.err(b"deadline 3d 4d\n", "E114", 1, 13)
+        self.err(b"task a 1d after b c\ntask b 1d\ntask c 1d\n", "E114", 1, 19)
+
+    def test_no_tasks(self):
+        self.err(b"", "E120", 0, 0)
+        self.err(b"# only\n  \ndeadline 3d\n", "E120", 0, 0)
+
+    def test_ambiguous(self):
+        self.err(b"task a 1d\ntask a 2d\n", "E201", 2, 6)
+        self.err(b"task b 1d\ntask a 1d after b, b\n", "E202", 2, 20)
+        self.err(b"task a 1d after x\ntask b 1d after y\n", "E203", 1, 17)
+        self.err(b"task Build 1d\ntask build 1d\n", "E204", 2, 6)
+        self.err(b"deadline 1d\ntask a 1d\ndeadline 2d\n", "E205", 3, 1)
+
+    def test_first_error_wins(self):
+        self.err(b"task a 1d after zz\ntask 1x 1d\n", "E111", 2, 6)
+        self.err(b"task a 05d\x00\n", "E101", 1, 11)
+
+    def test_task_and_dep_limits(self):
+        old_t, old_d = P.MAX_TASKS, P.MAX_DEPS
+        try:
+            P.MAX_TASKS, P.MAX_DEPS = 2, 3
+            self.err(b"task a 0d\ntask b 0d\ntask c 0d\n", "E105", 3, 1)
+            P.MAX_TASKS = 10
+            self.err(b"task a 0d\ntask b 0d after a\ntask c 0d after a, b, x\ntask x 0d\n", "E106", 3, 23)
+        finally:
+            P.MAX_TASKS, P.MAX_DEPS = old_t, old_d
+
+    def test_stream_e104(self):
+        with self.assertRaises(P.PlanError) as cm:
+            P.parse_stream(io.BytesIO(b"task a 1d\n" + b"#" * (16 * 1024 * 1024)))
+        self.assertEqual(cm.exception.code, "E104")
+
+
+class Checks(unittest.TestCase):
+    def setUp(self):
+        self.plan = parse(SAMPLE)
+
+    def ok(self, plan, ans):
+        C.check(plan, ans)
+
+    def bad(self, ans, code, plan=None):
+        with self.assertRaises(C.CheckFail) as cm:
+            C.check(plan or self.plan, ans)
+        self.assertEqual(cm.exception.code, code, str(cm.exception))
+
+    def g(self):
+        return copy.deepcopy(GOOD)
+
+    # valid answers
+    def test_good_feasible(self):
+        self.ok(self.plan, self.g())
+
+    def test_good_non_earliest_schedule_accepted(self):
+        a = self.g()
+        a["schedule"]["docs"] = [6, 9]
+        self.ok(self.plan, a)
+
+    def test_unknown_top_keys_ignored(self):
+        a = self.g()
+        a["extra"] = {"anything": 1.5}
+        self.ok(self.plan, a)
+
+    def test_makespan_zero_any_single_task(self):
+        pl = parse(b"task a 0d\ntask b 0d after a\ntask c 0d\n")
+        for t in ("a", "b", "c"):
+            self.ok(pl, {"dagproof": 1, "status": "feasible", "makespan": 0,
+                         "schedule": {"a": [0, 0], "b": [0, 0], "c": [0, 0]}, "critical_path": [t]})
+
+    def test_good_cycle(self):
+        pl = parse(CYC)
+        self.ok(pl, {"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a", "b", "c"]})
+        self.ok(pl, {"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["b", "c", "a"]})
+
+    def test_good_self_loop_cycle(self):
+        pl = parse(b"task a 1d after a\n")
+        self.ok(pl, {"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a"]})
+
+    def test_good_deadline(self):
+        self.ok(parse(DL), copy.deepcopy(DL_GOOD))
+
+    def test_good_deadline_from_plan_deadline(self):
+        pl = parse(b"deadline 10d\ntask a 6d\ntask b 6d after a by 20d\n")
+        self.ok(pl, {"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "b",
+                     "limit": 10, "chain": ["a", "b"], "length": 12})
+
+    # forged feasible answers
+    def test_top_level(self):
+        self.bad([GOOD], "C101")
+        a = self.g(); a["dagproof"] = True; self.bad(a, "C102")
+        a = self.g(); a["dagproof"] = 1.0; self.bad(a, "C102")
+        a = self.g(); del a["dagproof"]; self.bad(a, "C102")
+        a = self.g(); a["status"] = "ok"; self.bad(a, "C103")
+
+    def test_missing_task(self):
+        a = self.g(); del a["schedule"]["docs"]; self.bad(a, "C111")
+
+    def test_extra_task(self):
+        a = self.g(); a["schedule"]["ghost"] = [0, 0]; self.bad(a, "C112")
+
+    def test_bad_entry_shape(self):
+        a = self.g(); a["schedule"]["docs"] = [5, 8, 9]; self.bad(a, "C113")
+        a = self.g(); a["schedule"]["docs"] = {"0": 5}; self.bad(a, "C113")
+        a = self.g(); a["schedule"] = []; self.bad(a, "C110")
+
+    def test_floats_rejected(self):
+        a = self.g(); a["schedule"]["docs"] = [5.0, 8.0]; self.bad(a, "C114")
+        a = self.g(); a["makespan"] = 19.0; self.bad(a, "C119")
+
+    def test_booleans_rejected(self):
+        pl = parse(b"task a 1d\n")
+        self.bad({"dagproof": 1, "status": "feasible", "makespan": True,
+                  "schedule": {"a": [False, True]}, "critical_path": ["a"]}, "C114", pl)
+        self.bad({"dagproof": 1, "status": "feasible", "makespan": True,
+                  "schedule": {"a": [0, 1]}, "critical_path": ["a"]}, "C119", pl)
+
+    def test_strings_as_numbers_rejected(self):
+        a = self.g(); a["schedule"]["docs"] = ["5", "8"]; self.bad(a, "C114")
+        a = self.g(); a["makespan"] = "19"; self.bad(a, "C119")
+        b = copy.deepcopy(DL_GOOD); b["length"] = "19"; self.bad(b, "C148", parse(DL))
+        b = copy.deepcopy(DL_GOOD); b["limit"] = "18"; self.bad(b, "C142", parse(DL))
+
+    def test_negative(self):
+        pl = parse(b"task a 0d\n")
+        self.bad({"dagproof": 1, "status": "feasible", "makespan": -1,
+                  "schedule": {"a": [-1, -1]}, "critical_path": ["a"]}, "C115", pl)
+
+    def test_end_not_start_plus_duration(self):
+        a = self.g(); a["schedule"]["docs"] = [5, 9]; self.bad(a, "C116")
+
+    def test_start_before_dependency_end(self):
+        a = self.g(); a["schedule"]["build"] = [4, 14]; self.bad(a, "C117")
+
+    def test_task_after_limit(self):
+        a = self.g()
+        a["schedule"]["test"] = [22, 26]; a["schedule"]["release"] = [26, 26]
+        a["makespan"] = 26
+        self.bad(a, "C118")
+
+    def test_makespan_off_by_one(self):
+        a = self.g(); a["makespan"] = 20; self.bad(a, "C120")
+        a = self.g(); a["makespan"] = 18; self.bad(a, "C120")
+
+    def test_critical_path_shape(self):
+        a = self.g(); a["critical_path"] = []; self.bad(a, "C121")
+        a = self.g(); a["critical_path"] = ["design", 1]; self.bad(a, "C121")
+        a = self.g(); a["critical_path"] = ["design", "ghost"]; self.bad(a, "C122")
+
+    def test_critical_path_missing_edge(self):
+        a = self.g(); a["critical_path"] = ["design", "test", "release"]; self.bad(a, "C123")
+
+    def test_critical_path_wrong_sum(self):
+        a = self.g(); a["critical_path"] = ["design", "docs", "test", "release"]; self.bad(a, "C124")
+
+    def test_zero_cycle_feasible_rejected(self):
+        pl = parse(b"task a 0d after a\n")
+        self.bad({"dagproof": 1, "status": "feasible", "makespan": 0,
+                  "schedule": {"a": [0, 0]}, "critical_path": ["a"]}, "C125", pl)
+        pl = parse(b"task a 0d after b\ntask b 0d after a\ntask c 3d\n")
+        self.bad({"dagproof": 1, "status": "feasible", "makespan": 3,
+                  "schedule": {"a": [1, 1], "b": [1, 1], "c": [0, 3]}, "critical_path": ["c"]}, "C125", pl)
+
+    # forged cycle answers
+    def test_cycle_bad_reason(self):
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "loop", "cycle": ["a"]}, "C130", parse(CYC))
+
+    def test_cycle_non_edge(self):
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a", "c", "b"]},
+                 "C134", parse(CYC))
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a", "b"]},
+                 "C134", parse(CYC))  # closing edge b->a missing
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["d"]},
+                 "C134", parse(CYC))
+
+    def test_cycle_repeated_task(self):
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle",
+                  "cycle": ["a", "b", "c", "a", "b", "c"]}, "C133", parse(CYC))
+
+    def test_cycle_shape_and_unknown(self):
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": []}, "C131", parse(CYC))
+        self.bad({"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["zz"]}, "C132", parse(CYC))
+
+    # forged deadline answers
+    def dl(self, **kw):
+        a = copy.deepcopy(DL_GOOD); a.update(kw); return a
+
+    def test_deadline_chain_not_ending_at_task(self):
+        self.bad(self.dl(chain=["design", "build"], length=15, limit=18), "C147", parse(DL))
+
+    def test_deadline_wrong_limit(self):
+        self.bad(self.dl(limit=17), "C143", parse(DL))
+        pl = parse(b"deadline 15d\n" + DL)
+        self.bad(self.dl(limit=18), "C143", pl)
+        self.ok(pl, self.dl(limit=15))
+
+    def test_deadline_length_not_greater(self):
+        pl = parse(b"task design 5d\ntask build 10d after design\ntask test 4d after build by 19d\n")
+        self.bad(self.dl(limit=19), "C150", pl)
+
+    def test_deadline_length_wrong_sum(self):
+        self.bad(self.dl(length=20), "C149", parse(DL))
+
+    def test_deadline_misc(self):
+        self.bad(self.dl(task="ghost"), "C140", parse(DL))
+        self.bad(self.dl(task="build", limit=0, chain=["design", "build"], length=15), "C141", parse(DL))
+        self.bad(self.dl(chain=["build", "design", "test"]), "C146", parse(DL))
+        self.bad(self.dl(chain=[]), "C144", parse(DL))
+        self.bad(self.dl(chain=["x", "test"]), "C145", parse(DL))
+        self.bad(self.dl(limit=18.0), "C142", parse(DL))
+        self.bad(self.dl(length=19.0), "C148", parse(DL))
+
+    def test_duplicate_schedule_key(self):
+        text = json.dumps(GOOD).replace('"docs": [5, 8]', '"docs": [5, 8], "docs": [5, 8]')
+        self.bad(C.load_answer(text), "C104")
+
+    def test_large_chain_linear(self):
+        n = 50_000
+        lines = [b"task t0 1d"] + [b"task t%d 1d after t%d" % (i, i - 1) for i in range(1, n)]
+        pl = parse(b"\n".join(lines))
+        sched = {f"t{i}": [i, i + 1] for i in range(n)}
+        self.ok(pl, {"dagproof": 1, "status": "feasible", "makespan": n, "schedule": sched,
+                     "critical_path": [f"t{i}" for i in range(n)]})
+
+
+class Cli(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def f(self, name, data):
+        p = os.path.join(self.dir.name, name)
+        with open(p, "wb") as fp:
+            fp.write(data if isinstance(data, bytes) else data.encode())
+        return p
+
+    def run_cli(self, argv, stdin=b""):
+        out, err = io.BytesIO(), io.BytesIO()
+        code = dagproof_main(argv, io.BytesIO(stdin), out, err)
+        return code, err.getvalue().decode("utf-8")
+
+    def test_exit_0(self):
+        code, err = self.run_cli(["check", self.f("p", SAMPLE), self.f("a", json.dumps(GOOD))])
+        self.assertEqual((code, err), (0, ""))
+
+    def test_exit_0_plan_from_stdin(self):
+        code, _ = self.run_cli(["check", "-", self.f("a", json.dumps(GOOD))], stdin=SAMPLE)
+        self.assertEqual(code, 0)
+
+    def test_exit_1(self):
+        a = dict(GOOD, makespan=20)
+        code, err = self.run_cli(["check", self.f("p", SAMPLE), self.f("a", json.dumps(a))])
+        self.assertEqual(code, 1)
+        self.assertTrue(err.startswith("C120 "), err)
+
+    def test_exit_2_format(self):
+        p = self.f("p", b"task a 1d\ntask b 1d after a, a\n")
+        code, err = self.run_cli(["check", p, self.f("a", "{}")])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith(f"{p}:2:20: E202 "), err)
+
+    def test_exit_3(self):
+        p = self.f("p", SAMPLE)
+        self.assertEqual(self.run_cli(["check", p])[0], 3)
+        self.assertEqual(self.run_cli(["solve", p, p])[0], 3)
+        self.assertEqual(self.run_cli(["check", p, os.path.join(self.dir.name, "nope")])[0], 3)
+        self.assertEqual(self.run_cli(["check", os.path.join(self.dir.name, "nope"), p])[0], 3)
+        self.assertEqual(self.run_cli(["check", p, self.f("a", "{not json")])[0], 3)
+        self.assertEqual(self.run_cli(["check", p, self.f("a", '{"x": NaN}')])[0], 3)
+        self.assertEqual(self.run_cli(["check", p, self.f("a", "[" * 100000)])[0], 3)
+        self.assertEqual(self.run_cli(["check", p, self.f("a", b"\xff{}")])[0], 3)
+
+    def test_internal_error_no_traceback(self):
+        orig = C.check
+        try:
+            def boom(*_):
+                raise ZeroDivisionError
+            C.check = boom
+            code, err = self.run_cli(["check", self.f("p", SAMPLE), self.f("a", json.dumps(GOOD))])
+        finally:
+            C.check = orig
+        self.assertEqual(code, 2)
+        self.assertRegex(err, r"^.*:0:0: E900 internal error")
+        self.assertNotIn("Traceback", err)
+
+
+class Independence(unittest.TestCase):
+    """The checker must not import any solver module (SPEC 5: `check` never
+    calls the solver); it may import only the standard library and itself."""
+
+    def test_checker_imports_no_solver_module(self):
+        import ast
+        pkg = os.path.dirname(os.path.abspath(C.__file__))
+        allowed_local = {"check", "check_reader"}
+        for mod in ("check.py", "check_reader.py"):
+            with open(os.path.join(pkg, mod), encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    if node.level or (node.module or "").startswith("dagproof"):
+                        names = {a.name for a in node.names} if node.module in (None, "dagproof") \
+                            else {node.module.split(".")[-1]}
+                        self.assertLessEqual(names, allowed_local, (mod, ast.dump(node)))
+                elif isinstance(node, ast.Import):
+                    for a in node.names:
+                        self.assertFalse(a.name.startswith("dagproof"), (mod, a.name))
+
+
+if __name__ == "__main__":
+    unittest.main()

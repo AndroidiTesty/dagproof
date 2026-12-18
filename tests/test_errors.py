@@ -218,7 +218,7 @@ class CommandLine(unittest.TestCase):
                     self.assertEqual(r.out, b"")
                     self.assertNotIn("Traceback", r.err)
 
-    def test_check_is_not_yet_available(self):
+    def test_check_answer_that_is_not_json_is_a_usage_error(self):
         p = os.path.join(EXAMPLES, "release.plan")
         self.assertEqual(run(["check", p, p]).code, 3)
 

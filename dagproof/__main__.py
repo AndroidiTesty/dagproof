@@ -47,8 +47,9 @@ def cmd_solve(path, stdin, stdout):
 
 
 def cmd_check(plan_path, answer_path, stdin, stdout, stderr):
-    _write(stderr, "check: not yet available\n")
-    return EXIT_USAGE
+    # The checker has its own plan reader and never calls the solver.
+    from .check import cli
+    return cli(plan_path, answer_path, stdin, stderr)
 
 
 def _write(stream, text):
