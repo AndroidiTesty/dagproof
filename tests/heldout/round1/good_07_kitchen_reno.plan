@@ -1,0 +1,16 @@
+deadline 40d
+task measure 1d
+task design 3d after measure
+task order_cabinets 15d after design   # long lead time
+task order_appliances 10d after design
+task demolition 2d after measure
+task electrics 3d after demolition
+task plumbing 2d after demolition
+task walls 3d after electrics, plumbing
+task tiling 3d after walls
+task cabinets_install 3d after order_cabinets, tiling
+task worktop_template 1d after cabinets_install
+task worktop_make 7d after worktop_template
+task worktop_fit 1d after worktop_make
+task appliances_install 1d after worktop_fit, order_appliances
+task cleanup 1d after appliances_install

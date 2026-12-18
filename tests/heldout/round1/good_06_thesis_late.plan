@@ -1,0 +1,13 @@
+# Master thesis, hand-in is fixed
+deadline 150d
+task topic 10d
+task literature 30d after topic
+task method 15d after literature
+task ethics_approval 20d after method
+task data_collection 40d after ethics_approval
+task analysis 25d after data_collection
+task writing_intro 10d after literature
+task writing_results 15d after analysis
+task supervisor_review 10d after writing_results, writing_intro
+task revisions 7d after supervisor_review
+task hand_in 0d after revisions

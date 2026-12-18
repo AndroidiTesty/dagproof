@@ -1,0 +1,12 @@
+# Mobile app MVP - deadline is too tight on purpose
+deadline 45d
+task discovery 5d
+task design_system 8d after discovery
+task screens 10d after design_system
+task backend_api 15d after discovery
+task push_notifications 4d after backend_api
+task ios_build 12d after screens, backend_api
+task android_build 12d after screens, backend_api
+task qa 6d after ios_build, android_build, push_notifications
+task store_review 5d after qa
+task launch 0d after store_review

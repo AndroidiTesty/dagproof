@@ -1,0 +1,3 @@
+task a 4d
+task b 6d after a by 9d
+task c 20d

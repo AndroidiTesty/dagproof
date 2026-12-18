@@ -1,0 +1,3 @@
+task z 3d after y
+task y 2d after x
+task x 1d

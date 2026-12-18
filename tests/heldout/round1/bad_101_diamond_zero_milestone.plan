@@ -1,0 +1,4 @@
+task start 0d
+task l 3d after start
+task r 7d after start
+task end 0d after l,r

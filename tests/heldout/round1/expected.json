@@ -1,0 +1,766 @@
+{
+ "bad_01_empty0.plan": {
+  "exit": 2,
+  "code": "E120",
+  "line": 0,
+  "col": 0,
+  "pos_certain": true
+ },
+ "bad_02_only_comments.plan": {
+  "exit": 2,
+  "code": "E120",
+  "line": 0,
+  "col": 0,
+  "pos_certain": true
+ },
+ "bad_03_only_bom.plan": {
+  "exit": 2,
+  "code": "E120",
+  "line": 0,
+  "col": 0,
+  "pos_certain": true
+ },
+ "bad_04_only_deadline.plan": {
+  "exit": 2,
+  "code": "E120",
+  "line": 0,
+  "col": 0,
+  "pos_certain": true
+ },
+ "bad_05_only_newlines_crlf.plan": {
+  "exit": 2,
+  "code": "E120",
+  "line": 0,
+  "col": 0,
+  "pos_certain": true
+ },
+ "bad_06_latin1.plan": {
+  "exit": 2,
+  "code": "E100",
+  "line": 2,
+  "col": 6,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q1"
+ },
+ "bad_07_overlong_slash.plan": {
+  "exit": 2,
+  "code": "E100",
+  "line": 2,
+  "col": 13,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q1"
+ },
+ "bad_08_surrogate_utf8.plan": {
+  "exit": 2,
+  "code": "E100",
+  "line": 1,
+  "col": 13,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q1"
+ },
+ "bad_09_truncated_utf8_eof.plan": {
+  "exit": 2,
+  "code": "E100",
+  "line": 2,
+  "col": 3,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q1"
+ },
+ "bad_100_name_odd_ok.plan": {
+  "exit": 0,
+  "makespan": 3
+ },
+ "bad_101_diamond_zero_milestone.plan": {
+  "exit": 0,
+  "makespan": 7
+ },
+ "bad_102_keyword_names.plan": {
+  "exit": 0,
+  "makespan": 4,
+  "spec_question": "Q6"
+ },
+ "bad_103_indented_statement.plan": {
+  "exit": 0,
+  "makespan": 2,
+  "spec_question": "Q7"
+ },
+ "bad_104_chain_50000.plan": {
+  "exit": 0,
+  "makespan": 50000
+ },
+ "bad_105_chain_50000_reversed.plan": {
+  "exit": 0,
+  "makespan": 50000
+ },
+ "bad_106_tasks_200000_ok.plan": {
+  "exit": 0,
+  "makespan": 0
+ },
+ "bad_107_deps_1000000_ok.plan": {
+  "exit": 0,
+  "makespan": 2
+ },
+ "bad_108_size_16MiB_exact_ok.plan": {
+  "exit": 0,
+  "makespan": 1
+ },
+ "bad_10_nul_in_comment.plan": {
+  "exit": 2,
+  "code": "E101",
+  "line": 2,
+  "col": 14,
+  "pos_certain": true
+ },
+ "bad_11_nul_at_end.plan": {
+  "exit": 2,
+  "code": "E101",
+  "line": 2,
+  "col": 1,
+  "pos_certain": true
+ },
+ "bad_12_lone_cr_mid.plan": {
+  "exit": 2,
+  "code": "E102",
+  "line": 1,
+  "col": 10,
+  "pos_certain": true
+ },
+ "bad_13_lone_cr_eof.plan": {
+  "exit": 2,
+  "code": "E102",
+  "line": 2,
+  "col": 10,
+  "pos_certain": true
+ },
+ "bad_14_cr_cr_lf.plan": {
+  "exit": 2,
+  "code": "E102",
+  "line": 1,
+  "col": 10,
+  "pos_certain": true
+ },
+ "bad_15_bom_mid_line.plan": {
+  "exit": 2,
+  "code": "E107",
+  "line": 2,
+  "col": 7,
+  "pos_certain": true
+ },
+ "bad_16_bom_twice_start.plan": {
+  "exit": 2,
+  "code": "E107",
+  "line": 1,
+  "col": 1,
+  "pos_certain": true
+ },
+ "bad_17_bom_line2_start.plan": {
+  "exit": 2,
+  "code": "E107",
+  "line": 2,
+  "col": 1,
+  "pos_certain": true
+ },
+ "bad_18_bom_then_bad_dur.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_19_line_4097.plan": {
+  "exit": 2,
+  "code": "E103",
+  "line": 1,
+  "col": 4097,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q2"
+ },
+ "bad_20_line_4097_multibyte.plan": {
+  "exit": 2,
+  "code": "E103",
+  "line": 1,
+  "col": 4097,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q2"
+ },
+ "bad_21_Task_upper.plan": {
+  "exit": 2,
+  "code": "E110",
+  "line": 2,
+  "col": 1,
+  "pos_certain": true
+ },
+ "bad_22_deadline_glued.plan": {
+  "exit": 2,
+  "code": "E110",
+  "line": 2,
+  "col": 1,
+  "pos_certain": true
+ },
+ "bad_23_vt_separator.plan": {
+  "exit": 2,
+  "code": "E110",
+  "line": 1,
+  "col": 1,
+  "pos_certain": true,
+  "spec_question": "Q8"
+ },
+ "bad_24_name_digit_first.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 1,
+  "col": 6,
+  "pos_certain": true
+ },
+ "bad_25_name_unicode.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 1,
+  "col": 6,
+  "pos_certain": true
+ },
+ "bad_26_name_65.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 1,
+  "col": 6,
+  "pos_certain": true
+ },
+ "bad_27_name_dash_first.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 1,
+  "col": 6,
+  "pos_certain": true
+ },
+ "bad_28_name_dot.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 2,
+  "col": 6,
+  "pos_certain": true
+ },
+ "bad_29_nbsp_separator.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 1,
+  "col": 6,
+  "pos_certain": true,
+  "spec_question": "Q8"
+ },
+ "bad_30_after_bad_name.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 2,
+  "col": 20,
+  "pos_certain": true
+ },
+ "bad_31_dur_leading_zero.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_32_dur_double_zero.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_33_dur_negative.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_34_dur_plus.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_35_dur_decimal.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_36_dur_space.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_37_dur_upper_D.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_38_dur_no_unit.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_39_dur_arabic_digits.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_40_dur_fullwidth.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_41_dur_hours.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_42_dur_underscore.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_43_dur_max_plus1.plan": {
+  "exit": 2,
+  "code": "E113",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_44_dur_400_digits.plan": {
+  "exit": 2,
+  "code": "E113",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true
+ },
+ "bad_45_by_too_big.plan": {
+  "exit": 2,
+  "code": "E113",
+  "line": 1,
+  "col": 14,
+  "pos_certain": true
+ },
+ "bad_46_deadline_too_big.plan": {
+  "exit": 2,
+  "code": "E113",
+  "line": 1,
+  "col": 10,
+  "pos_certain": true
+ },
+ "bad_47_deadline_leading_zero.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 10,
+  "pos_certain": true
+ },
+ "bad_48_task_no_dur.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 7,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_49_task_alone.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 5,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_50_after_empty.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 2,
+  "col": 16,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_51_after_trailing_comma.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 2,
+  "col": 18,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_52_after_double_comma.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 3,
+  "col": 19,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_53_after_leading_comma.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 2,
+  "col": 17,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_54_after_no_comma.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 3,
+  "col": 19,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_55_by_before_after.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 2,
+  "col": 17,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_56_by_twice.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 17,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_57_extra_token.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 11,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_58_after_upper.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 2,
+  "col": 11,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_59_by_no_value.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 13,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_60_deadline_no_value.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 9,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_61_deadline_two_values.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 1,
+  "col": 13,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_62_after_after.plan": {
+  "exit": 2,
+  "code": "E114",
+  "line": 2,
+  "col": 19,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q4"
+ },
+ "bad_63_u2028_not_newline.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true,
+  "spec_question": "Q8"
+ },
+ "bad_64_nel_not_newline.plan": {
+  "exit": 2,
+  "code": "E112",
+  "line": 1,
+  "col": 8,
+  "pos_certain": true,
+  "spec_question": "Q8"
+ },
+ "bad_65_formfeed_sep.plan": {
+  "exit": 2,
+  "code": "E111",
+  "line": 1,
+  "col": 6,
+  "pos_certain": true,
+  "spec_question": "Q8"
+ },
+ "bad_66_dup_task.plan": {
+  "exit": 2,
+  "code": "E201",
+  "line": 3,
+  "col": 6,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_67_dup_dep.plan": {
+  "exit": 2,
+  "code": "E202",
+  "line": 2,
+  "col": 20,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_68_dup_dep_nospace.plan": {
+  "exit": 2,
+  "code": "E202",
+  "line": 3,
+  "col": 21,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_69_undefined_dep.plan": {
+  "exit": 2,
+  "code": "E203",
+  "line": 2,
+  "col": 20,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_70_undefined_case.plan": {
+  "exit": 2,
+  "code": "E203",
+  "line": 2,
+  "col": 21,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_71_case_clash.plan": {
+  "exit": 2,
+  "code": "E204",
+  "line": 3,
+  "col": 6,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_72_two_deadlines.plan": {
+  "exit": 2,
+  "code": "E205",
+  "line": 3,
+  "col": 1,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q5"
+ },
+ "bad_73_tasks_200001.plan": {
+  "exit": 2,
+  "code": "E105",
+  "line": 0,
+  "col": 0,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q3"
+ },
+ "bad_74_deps_1000001.plan": {
+  "exit": 2,
+  "code": "E106",
+  "line": 0,
+  "col": 0,
+  "pos_certain": false,
+  "note": "code and line are firm; column (or 0:0) is our reading, see SPEC_QUESTIONS.md",
+  "spec_question": "Q3"
+ },
+ "bad_75_size_16MiB_plus1.plan": {
+  "exit": 2,
+  "code": "E104",
+  "line": 0,
+  "col": 0,
+  "pos_certain": true
+ },
+ "bad_76_chain_cycle_50000.plan": {
+  "exit": 1,
+  "reason": "cycle"
+ },
+ "bad_77_self_dep.plan": {
+  "exit": 1,
+  "reason": "cycle"
+ },
+ "bad_78_cycle_two.plan": {
+  "exit": 1,
+  "reason": "cycle"
+ },
+ "bad_79_cycle_and_deadline.plan": {
+  "exit": 1,
+  "reason": "cycle"
+ },
+ "bad_80_cycle_downstream.plan": {
+  "exit": 1,
+  "reason": "cycle"
+ },
+ "bad_81_zero_all.plan": {
+  "exit": 0,
+  "makespan": 0
+ },
+ "bad_82_zero_deadline_zero.plan": {
+  "exit": 0,
+  "makespan": 0
+ },
+ "bad_83_forward_refs.plan": {
+  "exit": 0,
+  "makespan": 6
+ },
+ "bad_84_crlf_mixed.plan": {
+  "exit": 0,
+  "makespan": 6
+ },
+ "bad_85_tabs_and_comments.plan": {
+  "exit": 0,
+  "makespan": 7
+ },
+ "bad_86_comment_glued.plan": {
+  "exit": 0,
+  "makespan": 2
+ },
+ "bad_87_deadline_met.plan": {
+  "exit": 0,
+  "makespan": 10
+ },
+ "bad_88_deadline_missed_by_1.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "bad_89_by_met.plan": {
+  "exit": 0,
+  "makespan": 20
+ },
+ "bad_90_by_missed_by_1.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "bad_91_by_tighter_than_deadline.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "bad_92_deadline_tighter_than_by.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "bad_93_deadline_after_tasks.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "bad_94_max_durations_overflow.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "bad_95_max_durations_ok.plan": {
+  "exit": 0,
+  "makespan": 3000000000
+ },
+ "bad_96_no_final_newline.plan": {
+  "exit": 0,
+  "makespan": 3
+ },
+ "bad_97_bom_ok.plan": {
+  "exit": 0,
+  "makespan": 2
+ },
+ "bad_98_line_4096_multibyte_ok.plan": {
+  "exit": 0,
+  "makespan": 1
+ },
+ "bad_99_name_64_ok.plan": {
+  "exit": 0,
+  "makespan": 3
+ },
+ "good_01_web_release.plan": {
+  "exit": 0,
+  "makespan": 41
+ },
+ "good_02_house_build.plan": {
+  "exit": 0,
+  "makespan": 156
+ },
+ "good_03_conference.plan": {
+  "exit": 0,
+  "makespan": 70
+ },
+ "good_04_mobile_app_late.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "good_05_data_migration.plan": {
+  "exit": 0,
+  "makespan": 69
+ },
+ "good_06_thesis_late.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "good_07_kitchen_reno.plan": {
+  "exit": 0,
+  "makespan": 33
+ },
+ "good_08_product_launch_late.plan": {
+  "exit": 1,
+  "reason": "deadline"
+ },
+ "good_09_ci_pipeline.plan": {
+  "exit": 0,
+  "makespan": 19
+ },
+ "good_10_game_slice_60.plan": {
+  "exit": 0,
+  "makespan": 79
+ }
+}

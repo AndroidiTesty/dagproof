@@ -1,0 +1,3 @@
+task	a	2d#c
+	 task  b 3d	after	a ,	c  by 9d  # done
+task c 4d#x

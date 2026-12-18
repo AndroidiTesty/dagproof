@@ -1,0 +1,11 @@
+# Over 1 MB: not committed. tests/test_heldout.py regenerates them with gen.py
+# into a temporary directory and checks their SHA-256 against SEALED.md.
+round1/bad_104_chain_50000.plan
+round1/bad_105_chain_50000_reversed.plan
+round1/bad_106_tasks_200000_ok.plan
+round1/bad_107_deps_1000000_ok.plan
+round1/bad_108_size_16MiB_exact_ok.plan
+round1/bad_73_tasks_200001.plan
+round1/bad_74_deps_1000001.plan
+round1/bad_75_size_16MiB_plus1.plan
+round1/bad_76_chain_cycle_50000.plan

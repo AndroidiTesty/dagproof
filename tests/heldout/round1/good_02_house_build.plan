@@ -1,0 +1,24 @@
+# Family house, ground to keys
+task permit 30d
+task survey 5d
+task excavation 6d after permit, survey
+task foundations 10d after excavation
+task walls_ground 15d after foundations
+task walls_first 15d after walls_ground
+task roof_truss 7d after walls_first
+task roofing 6d after roof_truss
+task windows 4d after roofing
+task electrics_rough 8d after roofing
+task plumbing_rough 8d after roofing
+task heating 6d after plumbing_rough
+task plaster 12d after electrics_rough, plumbing_rough, heating, windows
+task screed 5d after plaster
+task drying 21d after screed
+task floors 6d after drying
+task kitchen 4d after floors
+task bathroom_fitout 7d after floors
+task painting 6d after floors
+task facade 10d after windows
+task landscaping 8d after facade
+task inspection 2d after kitchen, bathroom_fitout, painting, landscaping
+task keys 0d after inspection

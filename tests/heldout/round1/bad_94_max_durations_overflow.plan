@@ -1,0 +1,3 @@
+deadline 1000000000d
+task a 1000000000d
+task b 1000000000d after a

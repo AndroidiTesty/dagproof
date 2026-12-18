@@ -1,0 +1,3 @@
+deadline 9d
+task a 4d
+task b 6d after a

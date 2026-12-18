@@ -1,0 +1,21 @@
+# Web shop release 2.4
+deadline 60d
+task kickoff 0d
+task requirements 5d after kickoff
+task ux_research 7d after kickoff
+task wireframes 4d after requirements, ux_research
+task visual_design 6d after wireframes
+task api_spec 3d after requirements
+task db_schema 2d after api_spec
+task backend_auth 5d after db_schema
+task backend_catalog 6d after db_schema
+task backend_checkout 8d after backend_auth, backend_catalog
+task frontend_shell 4d after visual_design
+task frontend_catalog 5d after frontend_shell, api_spec
+task frontend_checkout 6d after frontend_catalog, backend_checkout
+task payment_gateway 4d after backend_checkout
+task integration_test 5d after frontend_checkout, payment_gateway
+task perf_test 3d after integration_test
+task security_review 4d after integration_test
+task docs 3d after frontend_checkout
+task go_live 0d after perf_test, security_review, docs by 60d

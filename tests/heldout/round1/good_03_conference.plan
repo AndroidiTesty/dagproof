@@ -1,0 +1,18 @@
+# Regional dev conference
+deadline 120d
+task venue_shortlist 7d
+task budget 3d
+task venue_contract 10d after venue_shortlist, budget
+task cfp_open 30d after venue_contract
+task speaker_selection 7d after cfp_open
+task schedule 3d after speaker_selection
+task sponsors 45d after budget
+task website 10d after venue_contract
+task tickets_on_sale 0d after website by 30d
+task marketing 40d after tickets_on_sale
+task catering 5d after venue_contract
+task av_setup 2d after schedule, catering
+task swag 14d after sponsors
+task volunteers 10d after schedule
+task dry_run 1d after av_setup, volunteers, swag
+task event 2d after dry_run, marketing

@@ -1,0 +1,62 @@
+# Game studio vertical slice, 60 tasks
+deadline 180d
+task pitch 5d
+task greenlight 0d after pitch
+task art_m1 3d after greenlight
+task art_m2 5d after art_m1
+task art_m3 8d after art_m2
+task art_m4 4d after art_m3
+task art_m5 6d after art_m4
+task art_m6 2d after art_m5
+task art_m7 7d after art_m6
+task art_m8 5d after art_m7
+task art_m9 3d after art_m8
+task art_m10 4d after art_m9
+task art_m11 6d after art_m10
+task code_m1 8d after greenlight
+task code_m2 4d after code_m1
+task code_m3 6d after code_m2
+task code_m4 2d after code_m3
+task code_m5 7d after code_m4
+task code_m6 5d after code_m5
+task code_m7 3d after code_m6
+task code_m8 4d after code_m7
+task code_m9 6d after code_m8
+task code_m10 3d after code_m9
+task code_m11 5d after code_m10
+task audio_m1 6d after greenlight
+task audio_m2 2d after audio_m1
+task audio_m3 7d after audio_m2
+task audio_m4 5d after audio_m3
+task audio_m5 3d after audio_m4
+task audio_m6 4d after audio_m5, design_m4
+task audio_m7 6d after audio_m6
+task audio_m8 3d after audio_m7
+task audio_m9 5d after audio_m8
+task audio_m10 8d after audio_m9
+task audio_m11 4d after audio_m10
+task design_m1 7d after greenlight
+task design_m2 5d after design_m1
+task design_m3 3d after design_m2
+task design_m4 4d after design_m3
+task design_m5 6d after design_m4
+task design_m6 3d after design_m5
+task design_m7 5d after design_m6
+task design_m8 8d after design_m7
+task design_m9 4d after design_m8
+task design_m10 6d after design_m9
+task design_m11 2d after design_m10
+task qa_m1 3d after greenlight
+task qa_m2 4d after qa_m1, code_m1
+task qa_m3 6d after qa_m2, code_m2
+task qa_m4 3d after qa_m3, code_m3
+task qa_m5 5d after qa_m4, code_m4
+task qa_m6 8d after qa_m5, code_m5
+task qa_m7 4d after qa_m6, code_m6
+task qa_m8 6d after qa_m7, code_m7
+task qa_m9 2d after qa_m8, code_m8
+task qa_m10 7d after qa_m9, code_m9
+task qa_m11 5d after qa_m10, code_m10
+task integration 10d after art_m11, code_m11, audio_m11, design_m11
+task polish 8d after integration, qa_m11
+task cert_build 3d after polish by 175d

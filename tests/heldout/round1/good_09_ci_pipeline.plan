@@ -1,0 +1,16 @@
+# Platform team: new CI pipeline
+deadline 30d
+task inventory_jobs 2d
+task pick_runner 1d
+task runner_infra 4d after pick_runner
+task secrets_vault 3d after runner_infra
+task build_templates 5d after inventory_jobs, runner_infra
+task cache_layer 3d after build_templates
+task test_sharding 4d after build_templates
+task artifact_store 2d after runner_infra
+task deploy_stage 3d after artifact_store, secrets_vault
+task migrate_team_a 2d after cache_layer, test_sharding, deploy_stage
+task migrate_team_b 2d after migrate_team_a
+task migrate_team_c 2d after migrate_team_a
+task decommission_old 1d after migrate_team_b, migrate_team_c
+task retro 0d after decommission_old

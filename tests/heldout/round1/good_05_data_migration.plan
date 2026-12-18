@@ -1,0 +1,16 @@
+# Legacy CRM to new platform
+deadline 90d
+task inventory 5d
+task data_profiling 8d after inventory
+task mapping 10d after data_profiling
+task target_schema 6d after inventory
+task etl_dev 15d after mapping, target_schema
+task test_env 4d after target_schema
+task trial_load_1 3d after etl_dev, test_env
+task fix_round_1 5d after trial_load_1
+task trial_load_2 3d after fix_round_1
+task user_acceptance 7d after trial_load_2
+task freeze 0d after user_acceptance
+task final_load 2d after freeze
+task cutover 1d after final_load by 80d
+task hypercare 10d after cutover

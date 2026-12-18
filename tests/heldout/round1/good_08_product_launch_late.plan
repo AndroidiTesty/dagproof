@@ -1,0 +1,14 @@
+# Hardware gadget launch; the trade show date cannot move
+deadline 180d
+task market_research 20d
+task industrial_design 30d after market_research
+task electronics 45d after market_research
+task firmware 50d after electronics
+task prototype_1 15d after industrial_design, electronics
+task user_tests 20d after prototype_1
+task prototype_2 15d after user_tests, firmware
+task certification 40d after prototype_2
+task tooling 35d after prototype_2
+task packaging 20d after industrial_design
+task pilot_run 10d after tooling, certification, packaging
+task trade_show 3d after pilot_run by 200d
