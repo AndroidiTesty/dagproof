@@ -57,6 +57,14 @@ task release 0d after test
 | number of dependencies (all `after` entries together) | 1 000 000 | E106 |
 | any duration | 1 000 000 000 days | E113 |
 
+### 1.5 Clarifications (added 18 Dec, before any implementation code; answers questions raised by the held-out and checker authors, changes no earlier rule)
+
+- Only ASCII space (U+0020) and tab (U+0009) separate tokens; only LF and CRLF end a line; only ASCII `0`–`9` are digits. Other Unicode spaces, line separators or digits are ordinary characters inside a token, so they make the token invalid (E110, E111 or E112).
+- Spaces and tabs before the first token and after the last one are allowed (indentation is fine).
+- Keywords are not reserved. Where a name is expected, any word that matches the name pattern is a name (`task deadline 3d` defines a task called `deadline`). The token right after `after` or after a comma is always a name; after a name in the `after` list, `by` starts the `by` part.
+- Positions: E100 is reported at the line of the first invalid byte, column = number of valid characters before it on that line + 1. E103 at column 4097. E104, E105, E106 and E120 are whole-file errors (0:0); E106 counts `after` entries as written, duplicates included. A missing token (E114) is reported one column after the last non-blank character before any comment. E201 and E204 are reported at the later definition, column of the name; E202 at the repeated name; E203 at the unknown name; E205 at the later `deadline` line, column 1. A duration with a leading zero is E112 even if it is also too large.
+- Which error is first: E104 (checked before reading), then errors found line by line in file order (all E1xx except E104, E105, E106, E120), then E105, E106, E120, then E2xx in file order.
+
 ## 2. Commands and exit codes
 
 ```
