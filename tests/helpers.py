@@ -13,6 +13,9 @@ ROOT = os.path.dirname(HERE)
 HOSTILE = os.path.join(HERE, "hostile")
 EXAMPLES = os.path.join(ROOT, "examples")
 
+# DAGPROOF_SLOW=1 also runs the slow tests (big generated plans, full loops).
+SLOW = os.environ.get("DAGPROOF_SLOW") == "1"
+
 ERROR_LINE = re.compile(r"^(?P<path>.*):(?P<line>\d+):(?P<col>\d+): (?P<code>E\d{3}) ")
 
 

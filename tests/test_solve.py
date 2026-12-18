@@ -6,8 +6,23 @@ import json
 import os
 import unittest
 
-from tests.helpers import EXAMPLES, run, solve_bytes
+import tempfile
+
+from tests.helpers import EXAMPLES, SLOW, run, solve_bytes
 from tests.verifier import parse_simple, verify
+
+
+def solve_then_check(text):
+    """(solve exit, check exit, makespan) through real files, as a user runs it."""
+    with tempfile.TemporaryDirectory() as d:
+        plan, ans = os.path.join(d, "p.plan"), os.path.join(d, "a.json")
+        with open(plan, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        r = run(["solve", plan])
+        with open(ans, "wb") as f:
+            f.write(r.out)
+        c = run(["check", plan, ans])
+        return r.code, c.code, json.loads(r.out)["makespan"]
 
 
 class SolveCase(unittest.TestCase):
@@ -74,12 +89,22 @@ class Feasible(SolveCase):
         self.solve("deadline 0d\ntask a 0d\ntask b 0d after a\n", 0)
 
     def test_large_values_stay_exact(self):
-        # 200 x 1e9 = 2e11: no float, no overflow
+        # 200 x 1e9 = 2e11: no float, no overflow; the answer also passes the
+        # independent checker after a JSON round trip (judge run 2, D2)
         text = "task t0 1000000000d\n" + "".join(
             "task t%d 1000000000d after t%d\n" % (i, i - 1) for i in range(1, 200))
         a = self.solve(text, 0)
         self.assertEqual(a["makespan"], 200 * 10**9)
         self.assertIsInstance(a["makespan"], int)
+        self.assertEqual(solve_then_check(text), (0, 0, 200 * 10**9))
+
+    @unittest.skipUnless(SLOW, "200 000 tasks, solve and check take about 10 s; set DAGPROOF_SLOW=1")
+    def test_max_values_200000_tasks(self):
+        # judge run 2, D2: the largest value a valid plan can produce,
+        # 200 000 x 1 000 000 000 = 2 x 10^14 (SPEC 4.2), solved and checked
+        text = "task t0 1000000000d\n" + "".join(
+            "task t%d 1000000000d after t%d\n" % (i, i - 1) for i in range(1, 200000))
+        self.assertEqual(solve_then_check(text), (0, 0, 2 * 10**14))
 
     def test_keywords_as_names(self):
         a = self.solve("task task 1d\ntask after 2d after task\ntask by 3d after after by 10d\n"

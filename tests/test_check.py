@@ -386,6 +386,37 @@ class Checks(unittest.TestCase):
         text = json.dumps(GOOD).replace('"docs": [5, 8]', '"docs": [5, 8], "docs": [5, 8]')
         self.bad(C.load_answer(text), "C104")
 
+    def test_integers_above_2_53_are_exact(self):
+        # judge run 2, D2: the checker's arithmetic is exact integers. Around
+        # 2^53 a float cannot tell n from n + 1, so each answer below would pass
+        # a checker that used floats.
+        big = 2 ** 53
+        self.assertEqual(float(big + 1) + 1, float(big + 1))      # what a float would do
+        pl = parse(b"task a 1d\n")
+        ans = {"dagproof": 1, "status": "feasible", "makespan": 1,
+               "schedule": {"a": [big + 1, big + 1]}, "critical_path": ["a"]}
+        self.bad(ans, "C116", pl)                                   # end != start + 1
+        ans["schedule"]["a"] = [big + 1, big + 2]
+        ans["makespan"] = big + 3
+        self.bad(ans, "C120", pl)                                   # makespan != largest end
+        # the answer is read as JSON text, not built in Python: same results
+        text = '{"dagproof": 1, "status": "feasible", "makespan": %d, ' \
+               '"schedule": {"a": [%d, %d]}, "critical_path": ["a"]}' % (big + 1, big + 1, big + 1)
+        self.bad(C.load_answer(text), "C116", pl)
+        # a deadline proof whose numbers differ only above 2^53
+        pl = parse(b"deadline %dd\ntask a 1000000000d\n" % 10 ** 9)
+        dl = {"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "a",
+              "limit": big + 1, "chain": ["a"], "length": big + 2}
+        self.bad(dl, "C143", pl)
+        # 1e9-day tasks: exact sums in a real proof
+        pl = parse(b"task a 1000000000d\ntask b 1000000000d after a\n"
+                   b"task c 1000000000d after b by 1000000000d\n")
+        self.ok(pl, {"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "c",
+                     "limit": 10 ** 9, "chain": ["a", "b", "c"], "length": 3 * 10 ** 9})
+        dl = {"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "c",
+              "limit": 10 ** 9, "chain": ["a", "b", "c"], "length": 3 * 10 ** 9 + 1}
+        self.bad(dl, "C149", pl)
+
     def test_large_chain_linear(self):
         n = 50_000
         lines = [b"task t0 1d"] + [b"task t%d 1d after t%d" % (i, i - 1) for i in range(1, n)]
