@@ -1,0 +1,117 @@
+"""Command line (SPEC section 2).
+
+    python -m dagproof solve <plan>
+    python -m dagproof check <plan> <answer>
+    python -m dagproof <plan>                  (same as solve)
+
+<plan> may be `-` for standard input. Exit codes: 0 feasible, 1 infeasible,
+2 broken or ambiguous plan (or internal error E900), 3 usage error.
+The program never prints a Python traceback.
+"""
+
+import sys
+
+from .errors import (EXIT_BROKEN, EXIT_INFEASIBLE, EXIT_OK, EXIT_USAGE,
+                     PlanError, UsageError)
+from .model import load
+from .proof import render
+from .reader import MAX_FILE_BYTES
+from .solve import Feasible, solve
+
+USAGE = """usage: python -m dagproof solve <plan>
+       python -m dagproof check <plan> <answer>
+       python -m dagproof <plan>
+<plan> may be - for standard input. See SPEC.md.
+"""
+
+
+def read_input(path, stdin):
+    """Raw bytes of the plan, at most one byte over the size limit."""
+    if path == "-":
+        return stdin.read(MAX_FILE_BYTES + 1)
+    try:
+        with open(path, "rb") as f:
+            return f.read(MAX_FILE_BYTES + 1)
+    except FileNotFoundError:
+        raise UsageError("file not found: " + path)
+    except (OSError, ValueError) as e:
+        raise UsageError("cannot read %s: %s" % (path, e.__class__.__name__))
+
+
+def cmd_solve(path, stdin, stdout):
+    plan = load(read_input(path, stdin))
+    result = solve(plan)
+    stdout.write(render(plan, result).encode("utf-8"))
+    stdout.flush()
+    return EXIT_OK if isinstance(result, Feasible) else EXIT_INFEASIBLE
+
+
+def cmd_check(plan_path, answer_path, stdin, stdout, stderr):
+    _write(stderr, "check: not yet available\n")
+    return EXIT_USAGE
+
+
+def _write(stream, text):
+    # Encode ourselves: the console code page must not decide whether an
+    # error message can be printed.
+    stream.write(text.encode("utf-8", "backslashreplace"))
+    stream.flush()
+
+
+def run(argv, stdin, stdout, stderr, ctx):
+    if not argv:
+        raise UsageError("missing arguments")
+    if argv[0] in ("-h", "--help"):
+        _write(stdout, USAGE)
+        return EXIT_OK
+    if argv[0] == "solve":
+        if len(argv) != 2:
+            raise UsageError("solve takes exactly one <plan>")
+        ctx["path"] = argv[1]
+        return cmd_solve(argv[1], stdin, stdout)
+    if argv[0] == "check":
+        if len(argv) != 3:
+            raise UsageError("check takes <plan> <answer>")
+        ctx["path"] = argv[1]
+        return cmd_check(argv[1], argv[2], stdin, stdout, stderr)
+    if len(argv) != 1:
+        raise UsageError("unknown command " + repr(argv[0]))
+    if argv[0].startswith("-") and argv[0] != "-":
+        raise UsageError("unknown option " + repr(argv[0]))
+    ctx["path"] = argv[0]
+    return cmd_solve(argv[0], stdin, stdout)
+
+
+def main(argv=None, stdin=None, stdout=None, stderr=None):
+    """Run the CLI. Streams are binary. Returns the exit code."""
+    if argv is None:
+        argv = sys.argv[1:]
+    stdin = stdin if stdin is not None else sys.stdin.buffer
+    stdout = stdout if stdout is not None else sys.stdout.buffer
+    stderr = stderr if stderr is not None else sys.stderr.buffer
+    ctx = {"path": "dagproof"}
+    try:
+        return run(list(argv), stdin, stdout, stderr, ctx)
+    except PlanError as err:
+        _write(stderr, err.format(ctx["path"]) + "\n")
+        return EXIT_BROKEN
+    except UsageError as err:
+        _write(stderr, "dagproof: %s\n%s" % (err, USAGE))
+        return EXIT_USAGE
+    except BrokenPipeError:
+        return EXIT_USAGE
+    except Exception as err:   # never a traceback (SPEC section 2)
+        try:
+            _write(stderr, "%s:0:0: E900 internal error (%s)\n"
+                   % (ctx["path"], err.__class__.__name__))
+        except Exception:
+            pass
+        return EXIT_BROKEN
+
+
+if __name__ == "__main__":
+    try:
+        code = main()
+    except KeyboardInterrupt:
+        code = 130
+    sys.exit(code)
