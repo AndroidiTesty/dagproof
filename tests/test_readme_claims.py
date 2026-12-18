@@ -1,7 +1,10 @@
 """README.md says only what the tests show.
 
-- the table under "## Claims and the tests that prove them" names tests by
-  their unittest id; every one of them must exist;
+- the table under "## Claims and the tests that prove them" (folded in a
+  <details> block, whose <summary> states the number of claims) names tests
+  by their unittest id; every one of them must exist;
+- the number at the top of the README (graphlib 15 of 21, dagproof 21 of 21)
+  is the one the graphlib baseline table gives;
 - every `python -m dagproof ...` line in a README code block that ends with
   `# exit N` is run as a real process from the repository root and must exit
   with N;
@@ -78,6 +81,15 @@ class ClaimsTable(unittest.TestCase):
                     self.assertTrue(test_id.startswith("tests.test_"), test_id)
                     self.assertTrue(callable(resolve(test_id)), "no such test: " + test_id)
 
+    def test_summary_states_the_number_of_claims(self):
+        text = section(readme(), "Claims and the tests that prove them")
+        m = re.search(r"<summary>(\d+) claims", text)
+        self.assertIsNotNone(m, "no <summary> with the number of claims")
+        self.assertEqual(int(m.group(1)), len(claims()))
+        # the table must sit inside the <details> block, with blank lines so GitHub renders it
+        start, end = text.index("<details>"), text.index("</details>")
+        self.assertIn("\n\n| Claim | Tests |", text[start:end])
+
     def test_resolve_finds_a_missing_test(self):
         # the check above would be worthless if resolve() accepted anything
         self.assertIsNone(resolve("tests.test_solve.Feasible.test_does_not_exist"))
@@ -129,6 +141,19 @@ class GraphlibBaseline(unittest.TestCase):
         text = section(readme(), "graphlib baseline")
         for c, (n, g, d) in self.FULL.items():
             self.assertIn("| %s | %d | %d | %d |" % (c, n, g, d), text)
+
+    def test_number_at_the_top(self):
+        # graphlib names the problem itself only for cycles: it accepts every
+        # undefined name, and the one duplicate plan it rejects is rejected
+        # for the cycle in it (the baseline section says so)
+        plans = sum(n for n, _, _ in self.FULL.values())
+        named = self.FULL["cycle"][1]
+        caught = sum(d for _, _, d in self.FULL.values())
+        intro = readme().split("\n## ", 1)[0]
+        self.assertIn("names the real problem in **%d of %d**" % (named, plans), intro)
+        self.assertIn("dagproof in **%d of %d**" % (caught, plans), intro)
+        self.assertIn("in %d of %d plans; dagproof in %d of %d" % (named, plans, caught, plans),
+                      section(readme(), "graphlib baseline"))
 
 
 if __name__ == "__main__":
