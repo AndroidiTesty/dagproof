@@ -1,14 +1,9 @@
 """Bytes to statements (SPEC sections 1.1, 1.3, 1.4).
 
-Two layers, each reporting its first error in file order:
-
-1. read_lines(data): the file as text. Size limit (checked on the raw bytes,
-   before any decoding), UTF-8, byte order mark, line endings, NUL, line
-   length. Errors: E100-E104, E107.
-2. parse_line(text, lineno): one line as a statement. Errors: E110-E114.
-
-A text-layer error anywhere in the file is reported before any syntax error:
-a file that is not valid text is broken before it is wrong.
+Error order follows SPEC 1.5: E104 (size, checked on the raw bytes before
+decoding), then line by line in file order the text errors (E100-E103, E107,
+from split_lines) and syntax errors (E110-E114, from parse_line); within one
+line the smaller column wins.
 
 Columns are 1-based and count characters (code points) of the line after the
 byte order mark is removed.
@@ -67,11 +62,14 @@ def check_size(size):
         raise PlanError("E104", 0, 0, "%d bytes, the limit is %d" % (size, MAX_FILE_BYTES))
 
 
-def read_lines(data):
-    """Validate the raw bytes and return the lines as a list of str.
+def split_lines(data):
+    """The raw bytes as a list of (text, error) pairs, one per line.
 
-    Line endings are removed. A final newline is optional; an empty file
-    gives an empty list.
+    Line endings are removed; a final newline is optional and an empty file
+    gives an empty list. `error` is the leftmost text-level error of the line
+    (E100, E101, E102, E103, E107) or None. When a line has an error, `text`
+    is exact up to that error's column. The size limit E104 is checked here,
+    on the raw bytes, before anything is decoded.
     """
     check_size(len(data))
     if data.startswith(BOM_BYTES):
@@ -86,45 +84,46 @@ def read_lines(data):
             lines = unified.split("\n")
             if lines[-1] == "":
                 lines.pop()
-            for i, line in enumerate(lines):
-                if len(line) > MAX_LINE_CHARS:
-                    raise PlanError("E103", i + 1, MAX_LINE_CHARS + 1,
-                                    "%d characters" % len(line))
-            return lines
-    # Something is wrong; find the first error in file order.
-    _first_text_error(data)
-    raise AssertionError("text layer found no error on the slow path")
-
-
-def _first_text_error(data):
+            return [(line, PlanError("E103", i + 1, MAX_LINE_CHARS + 1, "%d characters" % len(line))
+                     if len(line) > MAX_LINE_CHARS else None)
+                    for i, line in enumerate(lines)]
+    # Slow path: something is wrong somewhere; examine each line.
     pieces = data.split(b"\n")
-    last = len(pieces) - 1
+    if pieces[-1] == b"":
+        pieces.pop()
+        last = len(pieces)          # every piece was followed by LF
+    else:
+        last = len(pieces) - 1      # the last piece had no line ending
+    out = []
     for i, piece in enumerate(pieces):
         if i < last and piece.endswith(b"\r"):
-            piece = piece[:-1]          # the CR of a CRLF
-        err = _line_error(piece, i + 1)
-        if err is not None:
-            raise err
+            piece = piece[:-1]      # the CR of a CRLF
+        out.append(_examine(piece, i + 1))
+    return out
 
 
-def _line_error(piece, lineno):
-    """The leftmost text-layer error in one line, or None."""
+def _examine(piece, lineno):
+    """(text, leftmost text-level error or None) for one line of bytes."""
     found = []
     try:
         text = piece.decode("utf-8")
     except UnicodeDecodeError as e:
-        text = piece[:e.start].decode("utf-8")
-        found.append(PlanError("E100", lineno, len(text) + 1,
+        prefix = piece[:e.start].decode("utf-8")
+        found.append(PlanError("E100", lineno, len(prefix) + 1,
                                "byte 0x%02x" % piece[e.start]))
+        text = piece.decode("utf-8", "replace")
+        check = prefix
+    else:
+        check = text
     for ch, code in (("\x00", "E101"), ("\r", "E102"), (BOM_CHAR, "E107")):
-        at = text.find(ch)
+        at = check.find(ch)
         if at >= 0:
             found.append(PlanError(code, lineno, at + 1))
-    if len(text) > MAX_LINE_CHARS:
+    if len(check) > MAX_LINE_CHARS:
         found.append(PlanError("E103", lineno, MAX_LINE_CHARS + 1))
     if not found:
-        return None
-    return min(found, key=lambda err: err.col)
+        return text, None
+    return text, min(found, key=lambda err: err.col)
 
 
 # -------------------------------------------------------------- syntax layer
@@ -260,9 +259,22 @@ def _after_list(text, j, deps, lineno):
         return j
 
 
-def statements(lines):
-    """Yield the statements of validated lines, in file order."""
-    for i, text in enumerate(lines):
-        st = parse_line(text, i + 1)
+def statements(data):
+    """Yield the statements of a plan file (raw bytes), in file order.
+
+    Raises the first line-level error: lines are examined in file order, and
+    within one line the error at the smaller column wins, whether it is a
+    text error (E100-E103, E107) or a syntax error (E110-E114).
+    """
+    for i, (text, text_err) in enumerate(split_lines(data)):
+        lineno = i + 1
+        try:
+            st = parse_line(text, lineno)
+        except PlanError as syntax_err:
+            if text_err is not None and text_err.col <= syntax_err.col:
+                raise text_err
+            raise
+        if text_err is not None:
+            raise text_err
         if st is not None:
             yield st

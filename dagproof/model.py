@@ -1,13 +1,12 @@
 """Statements to a checked plan (SPEC sections 1.2, 1.4 and 3.2).
 
-Limits E105 and E106 are counted while the statements stream in, so they are
-reported in file order together with syntax errors. E120 comes after the
-whole file has been read. The ambiguity checks E201-E205 run last; if several
-apply, the one at the earliest (line, column) is reported.
+Error order follows SPEC 1.5: after every line-level error (reader.py) come
+the whole-file errors E105, E106 and E120 (all at 0:0), then the ambiguity
+checks E201-E205, of which the one at the earliest (line, column) wins.
 """
 
 from .errors import PlanError
-from .reader import Deadline, read_lines, statements
+from .reader import Deadline, statements
 
 MAX_TASKS = 200_000
 MAX_DEPS = 1_000_000
@@ -42,26 +41,27 @@ class Plan:
 
 def load(data):
     """Raw bytes of a plan file to a Plan. Raises PlanError."""
-    return build(statements(read_lines(data)))
+    return build(statements(data))
 
 
 def build(stmts):
     tasks = []
     deadlines = []
+    task_count = 0
     dep_count = 0
     for st in stmts:
         if isinstance(st, Deadline):
             deadlines.append(st)
             continue
-        tasks.append(st)
-        if len(tasks) > MAX_TASKS:
-            raise PlanError("E105", st.line, st.kwcol,
-                            "the limit is %d" % MAX_TASKS)
-        dep_count += len(st.deps)
-        if dep_count > MAX_DEPS:
-            over = len(st.deps) - (dep_count - MAX_DEPS)   # 0-based index of the first one over
-            raise PlanError("E106", st.line, st.deps[over][1], "the limit is %d" % MAX_DEPS)
-    if not tasks:
+        task_count += 1
+        dep_count += len(st.deps)   # as written, duplicates included
+        if task_count <= MAX_TASKS and dep_count <= MAX_DEPS:
+            tasks.append(st)        # past a limit we only count (bounded memory)
+    if task_count > MAX_TASKS:
+        raise PlanError("E105", 0, 0, "%d tasks, the limit is %d" % (task_count, MAX_TASKS))
+    if dep_count > MAX_DEPS:
+        raise PlanError("E106", 0, 0, "%d dependencies, the limit is %d" % (dep_count, MAX_DEPS))
+    if task_count == 0:
         raise PlanError("E120", 0, 0)
 
     errors = []
@@ -94,7 +94,7 @@ def build(stmts):
                     hint = " (did you mean %r?)" % near.name
                 errors.append(PlanError("E203", t.line, col, repr(dep) + hint))
     for d in deadlines[1:]:
-        errors.append(PlanError("E205", d.line, d.col, "first on line %d" % deadlines[0].line))
+        errors.append(PlanError("E205", d.line, 1, "first on line %d" % deadlines[0].line))
     if errors:
         raise min(errors, key=PlanError.key)
 
