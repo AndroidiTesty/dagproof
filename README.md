@@ -6,7 +6,7 @@ dagproof schedules a plan of tasks with dependencies and deadlines, and every an
 
 **Discipline: Precision** (Code Olympics, Winter 2026) · [SPEC.md](SPEC.md), the contract · [EXPLAIN.md](EXPLAIN.md), every file and algorithm explained · [CI](https://github.com/AndroidiTesty/dagproof/actions/workflows/test.yml), 3 OS × Python 3.10/3.12/3.13 · [Build](#build), one-file `dagproof.pyz`
 
-**The number.** On the held-out plans of three classes (a cycle, a dependency that is never defined, a task defined twice), Python's `graphlib` names the real problem in **15 of 21**; dagproof in **21 of 21** ([graphlib baseline](#graphlib-baseline)). Two held-out sets written from the SPEC by authors who never saw the code passed on their first run: **118/118** and **129/129** (127/129 against the second author's first choice where they allowed alternatives). Two fresh judge runs with no prior context tried to break it; the defects they found are fixed, each with a regression test, and listed with what was not changed ([Held-out testing](#held-out-testing)).
+**The number.** On the held-out plans of three classes (a cycle, a dependency that is never defined, a task defined twice), Python's `graphlib` names the real problem in **15 of 21**; dagproof in **21 of 21** ([graphlib baseline](#graphlib-baseline)). Two held-out sets written from the SPEC by authors who never saw the code passed on their first run: **118/118** and **129/129** (127/129 against the second author's first choice where they allowed alternatives). Two fresh judge runs with no prior context tried to break it; the defects they found are fixed, each with a regression test ([Held-out testing](#held-out-testing)).
 
 ## Run it
 
