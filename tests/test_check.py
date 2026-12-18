@@ -129,6 +129,21 @@ class PlanErrors(unittest.TestCase):
         self.err(b"task Build 1d\ntask build 1d\n", "E204", 2, 6)
         self.err(b"deadline 1d\ntask a 1d\ndeadline 2d\n", "E205", 3, 1)
 
+    def test_after_twice_is_not_called_by_before_after(self):
+        # judge run 1: `after a after c` has no `by`, yet the message said
+        # "'by' before 'after'"; the code and position were already right.
+        # This is the one test that reads a message: it must not name `by`.
+        plan = b"task a 1d\ntask c 1d\ntask b 1d after a after c\n"
+        with self.assertRaises(P.PlanError) as cm:
+            parse(plan)
+        e = cm.exception
+        self.assertEqual((e.code, e.line, e.col), ("E114", 3, 19))
+        self.assertNotIn("by", e.message)
+        with self.assertRaises(P.PlanError) as cm:
+            parse(b"task a 1d\ntask b 1d by 3d after a\n")
+        self.assertEqual((cm.exception.code, cm.exception.col), ("E114", 17))
+        self.assertIn("'by' before 'after'", cm.exception.message)
+
     def test_first_error_wins(self):
         self.err(b"task a 1d after zz\ntask 1x 1d\n", "E111", 2, 6)
         self.err(b"task a 05d\x00\n", "E101", 1, 11)

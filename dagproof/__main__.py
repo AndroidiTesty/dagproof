@@ -49,7 +49,11 @@ def cmd_solve(path, stdin, stdout):
 def cmd_check(plan_path, answer_path, stdin, stdout, stderr):
     # The checker has its own plan reader and never calls the solver.
     from .check import cli
-    return cli(plan_path, answer_path, stdin, stderr)
+    code = cli(plan_path, answer_path, stdin, stderr)
+    if code == EXIT_USAGE:
+        # the checker printed "dagproof: <message>"; add the usage text, as solve does
+        _write(stderr, USAGE)
+    return code
 
 
 def _write(stream, text):

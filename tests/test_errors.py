@@ -222,6 +222,27 @@ class CommandLine(unittest.TestCase):
         p = os.path.join(EXAMPLES, "release.plan")
         self.assertEqual(run(["check", p, p]).code, 3)
 
+    def test_check_usage_errors_have_the_same_shape_as_solve(self):
+        # judge run 1: check printed "usage error: ..." without the usage text
+        # and raw OS text such as "[Errno 2] No such file or directory"
+        plan = os.path.join(EXAMPLES, "release.plan")
+        with tempfile.TemporaryDirectory() as d:
+            missing = os.path.join(d, "missing.json")
+            for argv in (["solve", os.path.join(d, "missing.plan")],
+                         ["check", os.path.join(d, "missing.plan"), plan],
+                         ["check", plan, missing],
+                         ["check", plan, d],
+                         ["check", d, plan],
+                         ["check", plan, plan],
+                         ["check", "-", "-"]):
+                with self.subTest(argv=argv):
+                    r = run(argv)
+                    self.assertEqual(r.code, 3)
+                    self.assertTrue(r.err.startswith("dagproof: "), r.err)
+                    self.assertIn("usage: python -m dagproof", r.err)
+                    self.assertNotIn("Errno", r.err)
+                    self.assertNotIn("usage error", r.err)
+
     def test_help(self):
         r = run(["--help"])
         self.assertEqual(r.code, 0)

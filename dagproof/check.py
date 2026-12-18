@@ -337,13 +337,25 @@ def _check_deadline(tasks, deadline, ans):
 # Order: read both files, parse plan, parse answer JSON, check.
 # <plan> may be "-" (stdin); <answer> may be "-" when the plan is not.
 # Returns the exit code: 0 valid, 1 invalid ("<code> <message>" on stderr),
-# 2 plan broken ("<path>:<line>:<col>: <code> <message>"), 3 usage error.
+# 2 plan broken ("<path>:<line>:<col>: <code> <message>"), 3 usage error
+# ("dagproof: <message>", the same shape as solve; __main__ adds the usage text).
 # Unexpected exceptions propagate to dagproof.__main__, which prints E900.
 
 
 def _err(stderr, line):
     stderr.write((line + "\n").encode("utf-8", "backslashreplace"))
     stderr.flush()
+
+
+def _usage(stderr, message):
+    _err(stderr, "dagproof: " + message)
+    return 3
+
+
+def _cannot_read(what, path, e):
+    if isinstance(e, FileNotFoundError):
+        return f"file not found: {path}"
+    return f"cannot read {what} {path}: {e.__class__.__name__}"
 
 
 def _read_bytes(path, stdin):
@@ -356,24 +368,23 @@ def _read_bytes(path, stdin):
 def cli(plan_path, ans_path, stdin, stderr):
     """`check <plan> <answer>`; stdin and stderr are binary streams."""
     if plan_path == "-" and ans_path == "-":
-        _err(stderr, "usage error: plan and answer cannot both be standard input")
-        return 3
+        return _usage(stderr, "plan and answer cannot both be standard input")
     plan_fp = None
     try:
         if plan_path != "-":
+            if not os.path.exists(plan_path):
+                raise FileNotFoundError(plan_path)
             if not os.path.isfile(plan_path):
-                raise OSError("not a file")
+                raise IsADirectoryError(plan_path)
             plan_size = os.path.getsize(plan_path)
             plan_fp = open(plan_path, "rb")
     except OSError as e:
-        _err(stderr, f"usage error: cannot read plan {plan_path}: {e}")
-        return 3
+        return _usage(stderr, _cannot_read("plan", plan_path, e))
     try:
         try:
             ans_bytes = _read_bytes(ans_path, stdin)
         except (OSError, ValueError) as e:  # ValueError: NUL in the path
-            _err(stderr, f"usage error: cannot read answer {ans_path}: {e}")
-            return 3
+            return _usage(stderr, _cannot_read("answer", ans_path, e))
         try:
             if plan_path == "-":
                 plan = _plan.parse_stream(stdin)
@@ -385,8 +396,7 @@ def cli(plan_path, ans_path, stdin, stderr):
             _err(stderr, f"{plan_path}:{e.line}:{e.col}: {e.code} {e.message}")
             return 2
         except OSError as e:
-            _err(stderr, f"usage error: cannot read plan {plan_path}: {e}")
-            return 3
+            return _usage(stderr, _cannot_read("plan", plan_path, e))
     finally:
         if plan_fp is not None:
             plan_fp.close()
@@ -394,8 +404,7 @@ def cli(plan_path, ans_path, stdin, stderr):
         text = ans_bytes.decode("utf-8-sig")
         answer = load_answer(text)
     except ValueError as e:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
-        _err(stderr, f"usage error: answer is not valid JSON: {e}")
-        return 3
+        return _usage(stderr, f"answer is not valid JSON: {e}")
     try:
         check(plan, answer)
     except CheckFail as e:

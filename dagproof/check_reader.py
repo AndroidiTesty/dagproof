@@ -212,7 +212,7 @@ class _Reader:
             k += 2
         t = nxt(k)
         if t is not None:
-            if t[0] == "after":
+            if t[0] == "after" and by is not None:
                 raise PlanError("E114", lineno, t[1], "'by' before 'after'")
             raise PlanError("E114", lineno, t[1], "extra token")
         # counts (E105/E106 are whole-file errors, reported after all line errors)
