@@ -9,6 +9,7 @@
 The program never prints a Python traceback.
 """
 
+import os
 import sys
 
 from .errors import (EXIT_BROKEN, EXIT_INFEASIBLE, EXIT_OK, EXIT_USAGE,
@@ -30,12 +31,26 @@ def read_input(path, stdin):
     if path == "-":
         return stdin.read(MAX_FILE_BYTES + 1)
     try:
+        if os.path.isdir(path):
+            raise IsADirectoryError(path)
         with open(path, "rb") as f:
             return f.read(MAX_FILE_BYTES + 1)
-    except FileNotFoundError:
-        raise UsageError("file not found: " + path)
     except (OSError, ValueError) as e:
-        raise UsageError("cannot read %s: %s" % (path, e.__class__.__name__))
+        raise UsageError("cannot read %s: %s" % (path, _reason(e)))
+
+
+def _reason(e):
+    """A human reason, never a Python exception name (judge run 2); the
+    checker says the same words (check.py, _cannot_read)."""
+    if isinstance(e, FileNotFoundError):
+        return "file not found"
+    if isinstance(e, IsADirectoryError):
+        return "is a directory"
+    if isinstance(e, PermissionError):
+        return "permission denied"
+    if isinstance(e, ValueError):
+        return "invalid path"
+    return "read error"
 
 
 def cmd_solve(path, stdin, stdout):

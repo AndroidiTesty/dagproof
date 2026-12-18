@@ -243,6 +243,27 @@ class CommandLine(unittest.TestCase):
                     self.assertNotIn("Errno", r.err)
                     self.assertNotIn("usage error", r.err)
 
+    def test_unreadable_paths_have_one_message_in_solve_and_check(self):
+        # judge run 2, D4: a directory gave "PermissionError" in solve and
+        # "IsADirectoryError" in check. Now one human message in both.
+        plan = os.path.join(EXAMPLES, "release.plan")
+        with tempfile.TemporaryDirectory() as d:
+            missing = os.path.join(d, "missing.plan")
+            cases = [(["solve", d], d, "is a directory"),
+                     ([d], d, "is a directory"),
+                     (["check", d, plan], d, "is a directory"),
+                     (["check", plan, d], d, "is a directory"),
+                     (["solve", missing], missing, "file not found"),
+                     (["check", missing, plan], missing, "file not found"),
+                     (["check", plan, missing], missing, "file not found")]
+            for argv, path, reason in cases:
+                with self.subTest(argv=argv):
+                    r = run(argv)
+                    self.assertEqual(r.code, 3)
+                    first = r.err.splitlines()[0]
+                    self.assertEqual(first, "dagproof: cannot read %s: %s" % (path, reason))
+                    self.assertNotRegex(r.err, r"[A-Z][a-z]+Error")
+
     def test_help(self):
         r = run(["--help"])
         self.assertEqual(r.code, 0)
