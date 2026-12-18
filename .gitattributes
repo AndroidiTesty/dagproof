@@ -1,0 +1,4 @@
+* text=auto eol=lf
+tests/hostile/** -text
+tests/heldout/** -text
+*.pyz binary

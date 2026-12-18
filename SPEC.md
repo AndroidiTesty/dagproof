@@ -1,0 +1,169 @@
+# dagproof SPEC (v1, contract)
+
+This file is the contract. The solver, the independent proof checker and the held-out test sets are all written against it. If the program and this file disagree, the program is wrong.
+
+## 1. What a plan is
+
+A plan is a UTF-8 text file. Each non-empty line is one statement. There are two statements:
+
+```
+task <name> <duration> [after <name>[, <name>]...] [by <duration>]
+deadline <duration>
+```
+
+Examples:
+
+```
+# a small release
+deadline 30d
+task design 5d
+task build 10d after design
+task docs 3d after design
+task test 4d after build, docs by 25d
+task release 0d after test
+```
+
+### 1.1 Tokens
+
+- **name**: `[A-Za-z_][A-Za-z0-9_-]*`, at most 64 characters. Names are case-sensitive.
+- **duration**: a whole number of days written as digits followed by `d`, e.g. `0d`, `5d`, `120d`. No sign, no decimal point, no spaces between digits and `d`, no leading zeros (`05d` is an error; `0d` is fine). Maximum value 1 000 000 000.
+- **keywords** `task`, `after`, `by`, `deadline` are lowercase only.
+- Separators: one or more spaces or tabs between tokens. In the `after` list, names are separated by a comma; spaces or tabs around the comma are allowed.
+- **Comments**: `#` starts a comment that runs to the end of the line. A line that is only whitespace and/or a comment is empty.
+
+### 1.2 Meaning
+
+- `task a 5d` defines task `a` that takes 5 days.
+- `after b, c` means `a` may start only when both `b` and `c` have ended.
+- `by 25d` means `a` must end on or before day 25 (days count from 0, the start of the project).
+- `deadline 30d` means every task must end on or before day 30.
+- A task may be referenced in `after` before or after the line that defines it.
+- Durations of `0d` are allowed (milestones).
+
+### 1.3 The file itself
+
+- Encoding: UTF-8. A single UTF-8 byte order mark at the very start of the file is accepted and ignored. A BOM anywhere else is an error.
+- Line endings: LF or CRLF; both may appear in one file. A CR that is not followed by LF is an error.
+- A final newline is optional.
+- The NUL byte is an error anywhere.
+
+### 1.4 Limits
+
+| Limit | Value | Error |
+|---|---|---|
+| file size | 16 MiB | E104 |
+| line length (characters, without the line ending) | 4096 | E103 |
+| number of tasks | 200 000 | E105 |
+| number of dependencies (all `after` entries together) | 1 000 000 | E106 |
+| any duration | 1 000 000 000 days | E113 |
+
+## 2. Commands and exit codes
+
+```
+python -m dagproof solve <plan>            # prints a JSON answer with its proof
+python -m dagproof check <plan> <answer>   # verifies an answer independently
+python -m dagproof <plan>                  # same as solve
+```
+
+`<plan>` may be `-` for standard input.
+
+| Exit code | solve | check |
+|---|---|---|
+| 0 | plan is feasible, schedule printed | the answer is valid for this plan |
+| 1 | plan is infeasible, proof printed | the answer is invalid (reason printed) |
+| 2 | the plan file is broken or ambiguous (error printed) | the plan file is broken or ambiguous |
+| 3 | usage error: wrong arguments, file not found or unreadable, answer file is not valid JSON | same |
+
+The program never prints a Python traceback. Any unexpected internal failure is reported as `E900 internal error` with exit code 2.
+
+## 3. Errors in the plan (exit code 2)
+
+Errors go to standard error, one per line, in this exact shape:
+
+```
+<path>:<line>:<column>: <code> <message>
+```
+
+`<line>` and `<column>` are 1-based; the column counts characters (not bytes) of the line after the BOM is removed. For errors that concern the whole file, line and column are `0`. Tests and scripts should rely on the path, line, column and code; the message text may change. Only the first error is guaranteed to be reported; the program may report more.
+
+### 3.1 Broken file (E1xx)
+
+| Code | Meaning |
+|---|---|
+| E100 | not valid UTF-8 |
+| E101 | NUL byte |
+| E102 | CR not followed by LF |
+| E103 | line longer than 4096 characters |
+| E104 | file larger than 16 MiB |
+| E105 | more than 200 000 tasks |
+| E106 | more than 1 000 000 dependencies |
+| E107 | byte order mark not at the start of the file |
+| E110 | unknown statement (line does not start with `task` or `deadline`) |
+| E111 | invalid name |
+| E112 | invalid duration |
+| E113 | duration larger than 1 000 000 000 |
+| E114 | other syntax error (missing token, extra token, empty item in the `after` list, `by` before `after`) |
+| E120 | the plan has no tasks (empty file, only comments) |
+
+### 3.2 Ambiguous or inconsistent plan (E2xx)
+
+These plans are well-formed text, but there is more than one reasonable reading, or a reference that cannot be resolved. dagproof refuses to guess.
+
+| Code | Meaning |
+|---|---|
+| E201 | the same task is defined twice |
+| E202 | the same dependency is listed twice in one `after` list |
+| E203 | `after` names a task that is never defined |
+| E204 | two task names differ only in letter case (`Build` and `build`) |
+| E205 | more than one `deadline` line |
+
+A task that depends on itself (`task a 1d after a`) is **not** an error: it is a cycle of length 1, and the answer is "infeasible" with a cycle proof.
+
+## 4. Answers (standard output, JSON, UTF-8)
+
+### 4.1 Feasible (exit 0)
+
+```json
+{
+  "dagproof": 1,
+  "status": "feasible",
+  "makespan": 22,
+  "schedule": {"design": [0, 5], "build": [5, 15], "docs": [5, 8], "test": [15, 19], "release": [19, 19]},
+  "critical_path": ["design", "build", "test", "release"]
+}
+```
+
+- `schedule` maps every task to `[start, end]` with `end = start + duration`. It is the earliest-start schedule.
+- `makespan` is the largest `end` (0 if every task takes 0 days).
+- `critical_path` is the **proof that no schedule can be shorter**: a chain of tasks where each task is in the `after` list of the next one, the sum of their durations equals `makespan`, and so every valid schedule takes at least `makespan` days.
+
+### 4.2 Infeasible (exit 1)
+
+Cycle:
+
+```json
+{"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a", "b", "c"]}
+```
+
+`cycle` lists distinct tasks where each task is in the `after` list of the next one, and the last is in the `after` list of the first. A self-dependency is a cycle of one task.
+
+Deadline:
+
+```json
+{"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "test", "limit": 18, "chain": ["design", "build", "test"], "length": 19}
+```
+
+`chain` is a dependency chain (each task in the `after` list of the next) that ends with `task`. `length` is the sum of the chain's durations. `limit` is the tighter of `task`'s own `by` and the plan's `deadline`. `length > limit` proves that `task` cannot end in time in any schedule.
+
+If a plan has both a cycle and a missed deadline, the answer is the cycle.
+
+## 5. check
+
+`check` reads the plan with the same rules (exit 2 on a broken plan) and the answer JSON, and accepts the answer (exit 0) only if every statement below is true. On failure it prints `<code> <message>` to standard error and exits 1.
+
+- Feasible answer: `dagproof` is `1`; every task of the plan appears in `schedule` exactly once and no other key does; every entry is two non-negative integers with `end = start + duration`; every task starts no earlier than every task in its `after` list ends; every task ends within its limit; `makespan` equals the largest end; `critical_path` is a non-empty chain of plan tasks where each is in the `after` list of the next, whose durations sum to `makespan`. (Plans whose makespan is 0 may give any single task as the critical path.)
+- Infeasible `cycle`: every element is a plan task, no task repeats, each is in the `after` list of the next, and the last is in the `after` list of the first.
+- Infeasible `deadline`: `task` is a plan task; `limit` equals the tighter of its `by` and the plan's `deadline` (a task with neither has no limit and the answer is invalid); `chain` is a chain of plan tasks ending with `task`; `length` is the sum of their durations; `length > limit`.
+- Unknown keys at the top level are ignored. Numbers must be JSON integers (not `5.0`, not strings).
+
+`check` never calls the solver.
