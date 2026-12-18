@@ -1,5 +1,7 @@
 # dagproof
 
+[![test](https://github.com/AndroidiTesty/dagproof/actions/workflows/test.yml/badge.svg)](https://github.com/AndroidiTesty/dagproof/actions/workflows/test.yml)
+
 dagproof schedules a plan of tasks with dependencies and deadlines, and every answer it gives carries a proof that a separately written checker verifies without trusting the solver.
 
 **Discipline: Precision** (Code Olympics, Winter 2026)
@@ -8,13 +10,13 @@ Every answer has a proof: a feasible schedule comes with a critical path that sh
 
 ## Run it
 
-Python 3.12, standard library only, nothing to install.
+Python 3.10 or later, standard library only, nothing to install. Verified by CI on Linux, macOS and Windows with Python 3.10, 3.12 and 3.13 (table in Numbers).
 
 ```
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0: schedule, makespan 19, critical path
-python -m unittest                           # 222 tests, about 33 s
+python -m unittest                           # 223 tests, about 33 s
 ```
 
 15 tests are skipped by default; with them the whole run takes about 8 minutes. 11 regenerate the round-2 held-out files over 1 MB from the sealed generators (about 95 s) and run the cases that need them; the other four are the 200 000-task chain of 10^9 days through solve and check, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read again line by line. The held-out round-1 loops also read their 9 generated plans over 1 MB only then. Every kind of check has a fast representative in the default run. To run them too: `DAGPROOF_SLOW=1 python -m unittest` (in Windows `cmd`, `set DAGPROOF_SLOW=1` first; in PowerShell, `$env:DAGPROOF_SLOW=1`).
@@ -177,6 +179,19 @@ Held-out sets are written from SPEC.md only, by an author who does not see the c
 - the checker said "'by' before 'after'" for `after a after c` with no `by` on the line, and `check` printed usage errors in another shape than `solve`, with raw OS text; both fixed, each with a test.
 
 ## Numbers
+
+Every push runs [`.github/workflows/test.yml`](.github/workflows/test.yml) on GitHub Actions; all jobs passed on 18 Dec 2026 (run 50385046470, commit `b9449eb`):
+
+| `python -m unittest` | Python 3.10 | Python 3.12 | Python 3.13 |
+|---|---|---|---|
+| ubuntu-latest | OK | OK | OK |
+| macos-latest | OK | OK | OK |
+| windows-latest | OK | OK | OK |
+| ubuntu-latest with `DAGPROOF_SLOW=1` | | OK, no test skipped (job about 5 min) | |
+
+The first slow run on Linux found one platform difference: the sealed round-2 `gen.py` writes `expected.json` in text mode, so it has CRLF line endings on Windows, where the set was sealed, and LF elsewhere. The test now compares it after exactly that LF to CRLF step and is otherwise byte for byte (`tests.test_heldout_round2.Sealed.test_text_mode_files_are_the_ones_gen_py_writes_in_text_mode`).
+
+The timings below are from one machine:
 
 Measured on 18 Dec 2026: Windows 11, Python 3.12.10, a mini PC; the worst of 3 runs, each command as a separate process.
 
