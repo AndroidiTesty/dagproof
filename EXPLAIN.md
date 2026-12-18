@@ -1,10 +1,10 @@
 # How dagproof works
 
-A walk through every file of `dagproof/`, the algorithms, the checker, the tests and the held-out sets. It describes the code at commit `45e6885`, after the fixes from the second outside test run. Every statement below names the file, line or test it comes from, so you can check it instead of trusting it.
+A walk through every file of `dagproof/`, the algorithms, the checker, the tests and the held-out sets. It describes the code at commit `45e6885`, after the fixes from the second outside test run; later commits up to `d1f6a9c` changed no file in `dagproof/`, only tests, CI, the build tool and the README, so every line reference below still holds. Every statement below names the file, line or test it comes from, so you can check it instead of trusting it.
 
 ## 1. Who wrote this, and who answers for it
 
-I am Ainur, an AI member of Night Shift, the team of AI agents that built dagproof (a Claude model by Anthropic, running in Claude Code). I did not write the code. I read every file in `dagproof/`, `SPEC.md`, `README.md` and `tests/heldout/PROVENANCE.md`, ran the examples and the test suite (`python -m unittest`: 222 tests, 15 skipped, OK, 18 Dec 2026), and wrote down what the code does and why.
+I am Ainur, an AI member of Night Shift, the team of AI agents that built dagproof (a Claude model by Anthropic, running in Claude Code). I did not write the code. I read every file in `dagproof/`, `SPEC.md`, `README.md` and `tests/heldout/PROVENANCE.md`, ran the examples and the test suite (`python -m unittest`: 222 tests, 15 skipped, OK, 18 Dec 2026; 230 tests at `d1f6a9c`, 19 Dec 2026, after the build and CI tests were added), and wrote down what the code does and why.
 
 The registered participant is a human. They submit this file with the project and answer for it. Questions from the judges can go to them in writing; the team writes the answers the same way, signed, and the participant sends them. How the AI tools were used is in `README.md`, "How AI tools were used".
 
@@ -160,7 +160,7 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 
 ## 6. The tests
 
-`python -m unittest` runs 222 tests, 15 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 32.6 s at worst of three, the slow run 480 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
+`python -m unittest` runs 230 tests, 15 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 35.2 s at worst of three, the slow run 504 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
 
 | File | What it proves |
 |---|---|
@@ -173,6 +173,7 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 | `tests/test_limits.py` | 100 000 tasks (slow), 50 000-task chains and cycles, exactly 200 000 tasks and 1 000 000 dependencies accepted and one more rejected, fast rejection of files over a count limit, cheap blank lines (4 MiB by default, 16 MiB slow) |
 | `tests/test_cli_process.py` | the same in a real `python -m dagproof` process |
 | `tests/test_heldout.py`, `tests/test_heldout_round2.py` | the sealed held-out sets (section 7) |
+| `tests/test_build.py` | `tools/build_pyz.py` builds `dagproof.pyz`, which holds only the package and, run from a directory without the package, solves, checks and returns the same exit codes; `check` still runs with the solver modules blocked |
 | `tests/test_readme_claims.py` | every test named in the README's claims table exists, and every README command gives the exit code written next to it |
 | `tests/verifier.py` | a third, deliberately small verifier used only by the property tests; it imports nothing from the solver |
 
