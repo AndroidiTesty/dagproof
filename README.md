@@ -39,7 +39,7 @@ python -m dagproof check examples/release.plan examples/release.ok.json         
 | Exit | `solve` (`python -m dagproof <plan>`) | `check <plan> <answer>` |
 |---|---|---|
 | 0 | feasible: schedule and critical path printed | the answer is valid for this plan |
-| 1 | infeasible: cycle or deadline proof printed | the answer is invalid (code and reason printed) |
+| 1 | infeasible: cycle or deadline proof printed | the answer is invalid: `Cnnn reason` printed, codes in [SPEC.md](SPEC.md) 5 |
 | 2 | the plan is broken or ambiguous: `path:line:column: Ennn message` | same, for the plan |
 | 3 | usage error: arguments, missing file, answer that is not JSON | same |
 
@@ -104,6 +104,7 @@ python -m dagproof check examples/release.plan answer.json      # accepted, exit
 | Renaming tasks, reordering lines or changing line endings does not change the answer | `tests.test_properties.Invariance.test_renaming_tasks`, `tests.test_properties.Invariance.test_reordering_and_reformatting_lines`, `tests.test_reader.FileLevel.test_line_endings_do_not_change_the_answer` |
 | Values stay exact up to 2 × 10^14: a 200 000-task chain of 10^9-day tasks is solved and checked, makespan exactly 2 × 10^14 (needs `DAGPROOF_SLOW=1`, about 10 s); in the default run, a 200-task chain of 10^9 days through solve and check, and checker arithmetic above 2^53 where a float would accept a wrong answer | `tests.test_solve.Feasible.test_max_values_200000_tasks`, `tests.test_solve.Feasible.test_large_values_stay_exact`, `tests.test_check.Checks.test_integers_above_2_53_are_exact` |
 | Every answer `solve` prints is accepted by the independent checker; a corrupted answer is rejected | `tests.test_roundtrip.RoundTrip.test_examples`, `tests.test_roundtrip.RoundTrip.test_hostile_fixtures`, `tests.test_roundtrip.RoundTrip.test_heldout_round1`, `tests.test_roundtrip.RoundTrip.test_random_property_plans`, `tests.test_roundtrip.RoundTrip.test_corrupted_answers_are_rejected` |
+| Every code `check` can print (C101–C151) is in the table of SPEC 5, and the table has no other | `tests.test_check.FailureCodes.test_every_code_is_in_the_spec_table` |
 | The checker imports no solver module | `tests.test_check.Independence.test_checker_imports_no_solver_module` |
 | `check` accepts a valid schedule that is not the earliest-start one, and rejects a task that starts before its dependency ends (C117) | `tests.test_check.Checks.test_good_non_earliest_schedule_accepted`, `tests.test_check.Checks.test_start_before_dependency_end` |
 | `check` rejects a deadline chain that goes round a cycle (C151) and treats a 5000-digit integer as an invalid answer (exit 1), not as a usage error | `tests.test_check.Checks.test_deadline_chain_round_a_cycle_rejected`, `tests.test_check.Cli.test_long_integers_are_invalid_answers_not_usage_errors` |

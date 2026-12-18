@@ -182,6 +182,53 @@ If a plan has both a cycle and a missed deadline, the answer is the cycle.
 
 `check` never calls the solver.
 
+### Failure codes (added after judge run 2)
+
+`check` prints one code for the first statement it finds false. The codes and conditions are part of the contract; the message text after the code may change. When an answer breaks several statements, which code comes first is not part of the contract.
+
+| Code | Answer | Condition |
+|---|---|---|
+| C101 | any answer | answer is not a JSON object |
+| C102 | any answer | `dagproof` is missing or is not the integer 1 |
+| C103 | any answer | `status` is missing or is not `feasible` / `infeasible` |
+| C104 | any answer | a duplicate key in the top-level object or in `schedule` |
+| C105 | any answer | a number where the answer needs one has more than 20 digits (valid JSON, but no valid value is that large) |
+| C106 | any answer | the answer file is larger than 64 MiB (see 5.1) |
+| C107 | any answer | the answer is valid JSON nested deeper than 512 levels (see 5.1) |
+| C110 | feasible | `schedule` is missing or not an object |
+| C111 | feasible | a plan task is missing from `schedule` |
+| C112 | feasible | `schedule` has a key that is not a plan task |
+| C113 | feasible | a schedule entry is not a list of exactly two elements |
+| C114 | feasible | a schedule start/end is not a JSON integer |
+| C115 | feasible | a schedule start/end is negative |
+| C116 | feasible | end != start + duration |
+| C117 | feasible | a task starts before a task in its after list ends |
+| C118 | feasible | a task ends after its limit (tighter of its by and the deadline) |
+| C119 | feasible | `makespan` is missing or not a JSON integer |
+| C120 | feasible | `makespan` != the largest end |
+| C121 | feasible | `critical_path` is missing, not a list, empty, or has a non-string element |
+| C122 | feasible | a critical_path element is not a plan task |
+| C123 | feasible | a critical_path element is not in the after list of the next one |
+| C124 | feasible | critical_path durations do not sum to makespan |
+| C125 | feasible | the plan has a cycle (only possible with 0-day tasks), so `feasible` is wrong |
+| C130 | infeasible | `reason` is missing or not `cycle` / `deadline` |
+| C131 | infeasible, cycle | `cycle` is missing, not a list, empty, or has a non-string element |
+| C132 | infeasible, cycle | a cycle element is not a plan task |
+| C133 | infeasible, cycle | a task repeats in the cycle |
+| C134 | infeasible, cycle | a cycle element is not in the after list of the next (last -> first included) |
+| C140 | infeasible, deadline | `task` is missing, not a string, or not a plan task |
+| C141 | infeasible, deadline | the task has neither its own by nor a plan deadline (no limit) |
+| C142 | infeasible, deadline | `limit` is missing or not a JSON integer |
+| C143 | infeasible, deadline | `limit` != tighter of the task's by and the plan deadline |
+| C144 | infeasible, deadline | `chain` is missing, not a list, empty, or has a non-string element |
+| C145 | infeasible, deadline | a chain element is not a plan task |
+| C146 | infeasible, deadline | a chain element is not in the after list of the next one |
+| C147 | infeasible, deadline | the chain does not end with `task` |
+| C148 | infeasible, deadline | `length` is missing or not a JSON integer |
+| C149 | infeasible, deadline | `length` != sum of the chain's durations |
+| C150 | infeasible, deadline | `length` <= `limit` (proves nothing) |
+| C151 | infeasible, deadline | a task repeats in the chain (a chain round a cycle proves nothing) |
+
 ### 5.1 Clarifications (added after held-out round 2)
 
 These answer the questions of the held-out round 2 author (`tests/heldout/round2/SPEC_QUESTIONS.md`) and of a first outside review; they change no earlier rule where the text above was clear.
