@@ -1,0 +1,7 @@
+# A small release: feasible, makespan 19.
+deadline 30d
+task design 5d
+task build 10d after design
+task docs 3d after design
+task test 4d after build, docs by 25d
+task release 0d after test

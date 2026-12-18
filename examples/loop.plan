@@ -1,0 +1,6 @@
+# Review waits for the fix, the fix waits for the review: a cycle.
+task spec 2d
+task code 5d after spec, review
+task review 1d after fix
+task fix 2d after code
+task ship 0d after review

@@ -1,0 +1,8 @@
+# The same release with a deadline it cannot meet:
+# design + build + test take 19 days, the deadline is 18.
+deadline 18d
+task design 5d
+task build 10d after design
+task docs 3d after design
+task test 4d after build, docs
+task release 0d after test
