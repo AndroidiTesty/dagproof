@@ -105,16 +105,16 @@ Twice, an agent with no prior context and only the competition rules cloned the 
 
 **CI.** Every push runs [`.github/workflows/test.yml`](../.github/workflows/test.yml): `python -m unittest` on ubuntu, macOS and Windows with Python 3.10, 3.12 and 3.13, and one ubuntu / Python 3.12 job with `DAGPROOF_SLOW=1`.
 
-**How long the tests take.** This is the one place for the test time; README only repeats the range. Source: the GitHub API (`/repos/AndroidiTesty/dagproof/actions/runs` and `/actions/runs/<id>/jobs`, step start and end times), all 15 successful `test` runs from `b9449eb` (18 Dec 2026, 20:46 UTC) to `3318b13` (tag `v1.1`, 19 Dec 2026, 15:35 UTC), 239 to 254 tests, read on 19 Dec 2026. The step `python -m unittest -v`, 45 jobs per system:
+**How long the tests take.** This is the one place for the test time; README only repeats the range. Source: the GitHub API (`/repos/AndroidiTesty/dagproof/actions/runs` and `/actions/runs/<id>/jobs`, step start and end times), all 15 successful `test` runs from `b9449eb` (18 Dec 2026, 20:46 UTC) to `3318b13` (tag `v1.1`, 19 Dec 2026, 15:35 UTC), 239 to 254 tests, read on 19 Dec 2026; the ranges also cover the v1.2 and v1.3 runs listed under the table (the 38 s on Windows is from v1.3). The step `python -m unittest -v`, 45 jobs per system:
 
 | System | Default run, fastest to slowest | Median |
 |---|---|---|
 | ubuntu | 9 to 19 s | 14 s |
 | macOS | 11 to 30 s | 20 s |
-| Windows | 15 to 36 s | 24 s |
+| Windows | 15 to 38 s | 24 s |
 | ubuntu / Python 3.12, `DAGPROOF_SLOW=1` (15 jobs) | 215 to 450 s | 299 s |
 
-A whole default job, with checkout and Python setup, took 13 to 86 s (135 jobs); Windows / Python 3.10 is the slowest because installing Python there takes 32 to 47 s. These runs had 239 to 254 tests; the suite has 330 now (v1.3), and the CI times of the v1.2 and v1.3 runs are added here after the push. On one machine (below), 330 tests took 27.5 to 28.1 s (19 Dec 2026), so expect 10 to 50 s.
+A whole default job, with checkout and Python setup, took 13 to 86 s (135 jobs); Windows / Python 3.10 is the slowest because installing Python there takes 32 to 47 s. These runs had 239 to 254 tests; with more tests the times held: `f7c32ba` (v1.2, 314 tests) took ubuntu 14 to 20 s, macOS 20 to 25 s, Windows 32 to 37 s, slow job 423 s; `5b718db` (v1.3, 330 tests, run 50510964662) took ubuntu 14 to 17 s, macOS 19 to 26 s, Windows 25 to 38 s, slow job 252 s (read from the same API on 19 Dec 2026). On one machine (below), 330 tests took 27.5 to 28.1 s (19 Dec 2026), so expect 10 to 50 s.
 
 **Timings on one machine.** Windows 11, Python 3.12.10, a mini PC; the worst of 3 runs, each command as a separate process, 18 Dec 2026 unless stated.
 

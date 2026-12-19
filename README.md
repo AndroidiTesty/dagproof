@@ -49,7 +49,7 @@ python tools/proof_baseline.py
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0
-python -m unittest                           # 9 to 36 s in CI
+python -m unittest                           # 9 to 38 s in CI
 ```
 
 `python -m dagproof examples/release.plan` prints the schedule as JSON: `[start, end]` per task, the makespan (19 days) and the critical path. Slow tests (huge plans, regenerated held-out files) run only with `DAGPROOF_SLOW=1`. Test counts and times, with sources: [docs/EVIDENCE.md, Numbers](docs/EVIDENCE.md#numbers).
