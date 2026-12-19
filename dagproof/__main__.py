@@ -82,7 +82,7 @@ def cmd_check(plan_path, answer_path, stdin, stdout, stderr):
     # The checker has its own plan reader and never calls the solver.
     from .check import cli
     err = _Seen(stderr)
-    code = cli(plan_path, answer_path, stdin, err)
+    code = cli(plan_path, answer_path, stdin, err, stdout)
     if code == EXIT_USAGE and b"answer is not valid JSON" not in err.seen:
         # the checker printed "dagproof: <message>"; add the usage text, as solve
         # does, but not when the arguments were right and only the file is wrong

@@ -653,5 +653,68 @@ class Independence(unittest.TestCase):
             self.assertIn("E900", r.stderr)
 
 
+
+class Messages(unittest.TestCase):
+    """What a person sees from `check`: a valid answer says so in one line on
+    stdout, and an answer that is not JSON gets our own words with the
+    position, never the json module's text (A148 patro 1, findings 5 and 6)."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.plan = os.path.join(self.dir.name, "p")
+        with open(self.plan, "wb") as fp:
+            fp.write(SAMPLE)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_cli(self, answer):
+        a = os.path.join(self.dir.name, "a")
+        with open(a, "wb") as fp:
+            fp.write(answer if isinstance(answer, bytes) else answer.encode())
+        out, err = io.BytesIO(), io.BytesIO()
+        code = dagproof_main(["check", self.plan, a], io.BytesIO(b""), out, err)
+        return code, out.getvalue().decode("utf-8"), err.getvalue().decode("utf-8")
+
+    def test_valid_feasible_answer_prints_one_line(self):
+        code, out, err = self.run_cli(json.dumps(GOOD))
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, "OK: the answer is valid for this plan (feasible, makespan %d)\n"
+                         % GOOD["makespan"])
+
+    def test_valid_infeasible_answer_prints_one_line(self):
+        plan = b"task a 1d after b\ntask b 1d after a\n"
+        with open(self.plan, "wb") as fp:
+            fp.write(plan)
+        ans = {"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["a", "b"]}
+        self.assertEqual(self.run_cli(json.dumps(ans)),
+                         (0, "OK: the answer is valid for this plan (infeasible, cycle)\n", ""))
+
+    def test_nothing_on_stdout_unless_valid(self):
+        bad = copy.deepcopy(GOOD)
+        bad["makespan"] += 1
+        for answer, code in ((json.dumps(bad), 1), ("{not json", 3)):
+            with self.subTest(answer=answer):
+                got, out, _ = self.run_cli(answer)
+                self.assertEqual((got, out), (code, ""))
+
+    def test_not_json_names_line_and_column_in_one_line(self):
+        for text, line, col in (("", 1, 1), ("task a 1d\n", 1, 1), ('{"a":\n  tru}', 2, 3),
+                                ('{"a": 1}\n\n x', 3, 2)):
+            with self.subTest(text=text):
+                code, out, err = self.run_cli(text)
+                self.assertEqual((code, out), (3, ""))
+                self.assertEqual(err, "dagproof: answer is not valid JSON at line %d, column %d\n"
+                                 % (line, col))
+
+    def test_not_json_without_a_position(self):
+        for text, want in (('{"x": NaN}', "dagproof: answer is not valid JSON: NaN is not a JSON number\n"),
+                           ("[" * 100000, "dagproof: answer is not valid JSON\n")):
+            with self.subTest(text=text[:12]):
+                code, out, err = self.run_cli(text)
+                self.assertEqual((code, out, err), (3, "", want))
+                self.assertNotIn("Expecting", err)
+
+
 if __name__ == "__main__":
     unittest.main()

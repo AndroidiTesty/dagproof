@@ -298,5 +298,46 @@ class FastPathAgreesWithScanner(unittest.TestCase):
         self.assertGreater(accepted, 1500)     # the generator does reach valid lines
 
 
+
+class OneSourceForLimits(unittest.TestCase):
+    """Code-quality findings of A148 patro 1 (finding 3): no dead constant,
+    every limit written once, E103 without a repeated detail."""
+
+    def test_no_dead_separators_constant(self):
+        self.assertFalse(hasattr(reader, "SEPARATORS"))
+
+    def test_over_limit_error_takes_the_limits_from_the_caller(self):
+        import inspect
+        params = inspect.signature(reader.over_limit_error).parameters
+        self.assertTrue(all(params[k].default is inspect.Parameter.empty
+                            for k in ("max_tasks", "max_deps")))
+
+    def test_numbers_upto_matches_exactly_0_to_n(self):
+        import re
+        for n in (1, 5, 9, 10, 19, 100, 305, 999, 1000, 4096, 10 ** 9):
+            rx = re.compile(reader._numbers_upto(n))
+            values = set(range(0, min(n, 1200) + 20)) | {n - 1, n, n + 1, 10 * n, n + 10 ** 9}
+            for k in sorted(values):
+                self.assertEqual(bool(rx.fullmatch(str(k))), k <= n, (n, k))
+            self.assertIsNone(rx.fullmatch("0" + str(n)), n)
+            self.assertIsNone(rx.fullmatch("00"), n)
+
+    def test_plain_line_duration_follows_max_duration(self):
+        top = str(reader.MAX_DURATION).encode()
+        over = str(reader.MAX_DURATION + 1).encode()
+        self.assertIsNotNone(reader._PLAIN_LINE.fullmatch(b"task a " + top + b"d"))
+        self.assertIsNotNone(reader._PLAIN_LINE.fullmatch(b"deadline " + top + b"d"))
+        self.assertIsNone(reader._PLAIN_LINE.fullmatch(b"task a " + over + b"d"))
+        self.assertIsNone(reader._PLAIN_LINE.fullmatch(b"task a 01d"))
+        name = b"n" * reader.MAX_NAME_CHARS
+        self.assertIsNotNone(reader._PLAIN_LINE.fullmatch(b"task " + name + b" 1d"))
+        self.assertIsNone(reader._PLAIN_LINE.fullmatch(b"task " + name + b"n 1d"))
+
+    def test_e103_message_says_it_once(self):
+        r = run(["-"], b"task a 1d #" + b"x" * 4100 + b"\n")
+        self.assertEqual(r.code, 2)
+        self.assertTrue(r.err.endswith(": E103 line longer than 4096 characters\n"), r.err)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,8 +32,6 @@ BOM_CHAR = "﻿"
 NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 DURATION_RE = re.compile(r"[0-9]+d")
 
-SEPARATORS = " \t"
-
 
 class Task:
     """`task <name> <duration> [after ...] [by <duration>]`"""
@@ -92,7 +90,7 @@ def _clean_lines(text, lineno=1):
             break
         yield lineno, m.group()
     if long_line is not None:
-        raise PlanError("E103", long_line, MAX_LINE_CHARS + 1, "line too long")
+        raise PlanError("E103", long_line, MAX_LINE_CHARS + 1)
 
 
 def _first_bad_byte(data):
@@ -202,7 +200,7 @@ def parse_duration(word, col):
 # task lines (comment already removed). Anything it does not accept goes to
 # the scanner below, which is the reference and finds the error position.
 # tests/test_reader.py checks that both paths agree on thousands of lines.
-_N = r"[A-Za-z_][A-Za-z0-9_-]{0,63}"
+_N = r"[A-Za-z_][A-Za-z0-9_-]{0,%d}" % (MAX_NAME_CHARS - 1)
 _D = r"(?:0|[1-9][0-9]{0,9})d"
 _FAST_TASK = re.compile(
     r"[ \t]*task[ \t]+(%s)[ \t]+(%s)"
@@ -353,17 +351,34 @@ def statements(data):
 # only lines that cannot hold a line error; all other lines are examined in
 # file order exactly as lines() and parse_line() would.
 
+def _numbers_upto(n):
+    """A regular expression for the decimal numbers 0..n (n >= 1) without
+    leading zeros, so that a limit is written once (MAX_DURATION), not again
+    as digits inside a pattern. For 10^9: 0|[1-9][0-9]{0,8}|1000000000."""
+    s = str(n)
+    alts = ["0"]
+    if len(s) > 1:
+        alts.append("[1-9][0-9]{0,%d}" % (len(s) - 2))      # fewer digits than n
+    for i, ch in enumerate(s):                              # as many digits, below n
+        lo, hi = (1 if i == 0 else 0), int(ch) - 1
+        if hi >= lo:
+            alts.append("%s[%d-%d]%s" % (s[:i], lo, hi, "[0-9]{%d}" % (len(s) - i - 1)))
+    alts.append(s)
+    return "(?:%s)" % "|".join(alts)
+
+
 _PLAIN_LINE = re.compile(
     (r"[ \t]*(?:(?P<task>task)[ \t]+{n}[ \t]+{d}(?:[ \t]+after[ \t]+(?P<after>{n}(?:[ \t]*,[ \t]*{n})*))?"
      r"(?:[ \t]+by[ \t]+{d})?|deadline[ \t]+{d})?[ \t]*(?:#[\x20-\x7e\t]*)?\r?")
-    .format(n=_N, d=r"(?:[1-9][0-9]{0,8}|1000000000|0)d").encode("ascii"))
+    .format(n=_N, d=_numbers_upto(MAX_DURATION) + "d").encode("ascii"))
 
 
-def over_limit_error(data, max_tasks=200_000, max_deps=1_000_000):
+def over_limit_error(data, max_tasks, max_deps):
     """The first error of a plan over the task or dependency limit (a line
     error, else E105, else E106), or None if the plan is within the limits.
-    Cheap when the plan cannot be over a limit. The limits are parameters
-    only so that tests can try the same logic on small files."""
+    Cheap when the plan cannot be over a limit. The limits live in model.py
+    (MAX_TASKS, MAX_DEPS), which passes them in: model imports this module,
+    so importing them here would be circular. Tests pass small limits."""
     check_size(len(data))
     if data.startswith(BOM_BYTES):
         data = data[len(BOM_BYTES):]

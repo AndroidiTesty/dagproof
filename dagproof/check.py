@@ -101,7 +101,7 @@ def _pairs_hook(pairs):
 
 
 def _no_constant(name):
-    raise ValueError(f"{name} is not valid JSON")
+    raise ValueError(f"{name} is not a JSON number")
 
 
 class HugeInt:
@@ -215,14 +215,14 @@ def load_answer(text):
     if _max_depth(text) > MAX_ANSWER_DEPTH:
         if _is_valid_json(text):
             _fail("C107", f"the answer nests deeper than {MAX_ANSWER_DEPTH} levels")
-        raise ValueError("not valid JSON")
+        raise ValueError("")
     try:
         return json.loads(text, object_pairs_hook=_pairs_hook, parse_constant=_no_constant,
                           parse_int=_parse_int)
     except RecursionError:   # the estimate above was fooled by text that is not JSON
         if _is_valid_json(text):
             _fail("C107", f"the answer nests deeper than {MAX_ANSWER_DEPTH} levels")
-        raise ValueError("not valid JSON")
+        raise ValueError("")
 
 
 def _is_int(x):
@@ -429,7 +429,7 @@ def _check_deadline(tasks, deadline, ans):
 # (was cli_check.py; SPEC sections 2, 3 and 5)
 # Order: read both files, parse plan, parse answer JSON, check.
 # <plan> may be "-" (stdin); <answer> may be "-" when the plan is not.
-# Returns the exit code: 0 valid, 1 invalid ("<code> <message>" on stderr),
+# Returns the exit code: 0 valid ("OK: ..." on stdout), 1 invalid ("<code> <message>" on stderr),
 # 2 plan broken ("<path>:<line>:<col>: <code> <message>"), 3 usage error
 # ("dagproof: <message>", the same shape as solve; __main__ adds the usage text).
 # Unexpected exceptions propagate to dagproof.__main__, which prints E900.
@@ -471,8 +471,24 @@ def _read_bytes(path, stdin):
         return fp.read(MAX_ANSWER_BYTES + 1)
 
 
-def cli(plan_path, ans_path, stdin, stderr):
-    """`check <plan> <answer>`; stdin and stderr are binary streams."""
+def _not_json(e):
+    """One line for an answer that is not JSON, in our words: where, not the
+    json module's text ("Expecting value: line 1 column 1 (char 0)")."""
+    if isinstance(e, json.JSONDecodeError):
+        return f"answer is not valid JSON at line {e.lineno}, column {e.colno}"
+    return "answer is not valid JSON" + (f": {e}" if str(e) else "")
+
+
+def _accepted(answer):
+    """The line printed when the answer is valid; only checked values in it."""
+    if answer["status"] == "feasible":
+        return f"OK: the answer is valid for this plan (feasible, makespan {answer['makespan']})"
+    return f"OK: the answer is valid for this plan (infeasible, {answer['reason']})"
+
+
+def cli(plan_path, ans_path, stdin, stderr, stdout=None):
+    """`check <plan> <answer>`; stdin, stderr and stdout are binary streams.
+    A valid answer prints one line on stdout (when stdout is given)."""
     if plan_path == "-" and ans_path == "-":
         return _usage(stderr, "plan and answer cannot both be standard input")
     plan_fp = None
@@ -521,9 +537,11 @@ def cli(plan_path, ans_path, stdin, stderr):
         try:
             answer = load_answer(text)
         except ValueError as e:  # JSONDecodeError is a ValueError
-            return _usage(stderr, f"answer is not valid JSON: {e}")
+            return _usage(stderr, _not_json(e))
         check(plan, answer)
     except CheckFail as e:
         _err(stderr, f"{e.code} {e.message}")
         return 1
+    if stdout is not None:
+        _err(stdout, _accepted(answer))
     return 0

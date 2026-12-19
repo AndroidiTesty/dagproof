@@ -82,7 +82,7 @@ python -m dagproof --help                  # the usage text on standard output, 
 
 | Exit code | solve | check |
 |---|---|---|
-| 0 | plan is feasible, schedule printed | the answer is valid for this plan |
+| 0 | plan is feasible, schedule printed | the answer is valid for this plan; one line `OK: the answer is valid for this plan (feasible, makespan M)` or `(infeasible, cycle\|deadline)` on standard output |
 | 1 | plan is infeasible, proof printed | the answer is invalid (reason printed) |
 | 2 | the plan file is broken or ambiguous (error printed) | the plan file is broken or ambiguous |
 | 3 | usage error: wrong arguments, file not found or unreadable, answer file is not valid JSON | same |

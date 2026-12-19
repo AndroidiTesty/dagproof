@@ -35,6 +35,10 @@ on integration, see tests/heldout/PROVENANCE.md, "Checker aligned with SPEC 1.5"
 import os
 import re
 
+# The same limits as the solver's (reader.py, model.py), written again on
+# purpose: this reader is built from SPEC.md alone and imports nothing from
+# the solver, so a wrong limit on one side shows up as a disagreement in
+# tests/test_roundtrip.py instead of being shared by both.
 MAX_FILE = 16 * 1024 * 1024
 MAX_LINE = 4096
 MAX_TASKS = 200_000
