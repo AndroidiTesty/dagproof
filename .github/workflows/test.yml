@@ -52,3 +52,38 @@ jobs:
         if: failure()
         shell: bash
         run: python .github/annotate_failures.py unittest.log
+
+  gate:
+    name: plan gate example (examples/ci/plan-gate.yml on examples/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: dist/dagproof.pyz and SHA256SUMS, as a release makes them
+        shell: bash
+        run: |
+          python tools/build_pyz.py
+          cd dist
+          sha256sum dagproof.pyz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: a plan that fits passes the gate
+        shell: bash
+        env:
+          DAGPROOF: python dist/dagproof.pyz
+        run: python tools/gate_example.py examples/release.plan
+      - name: a late plan fails the gate (exit 1) and says over and fix
+        shell: bash
+        env:
+          DAGPROOF: python dist/dagproof.pyz
+        run: |
+          set +e
+          python tools/gate_example.py examples/late.plan > gate.log 2>&1
+          code=$?
+          cat gate.log
+          test "$code" -eq 1
+          grep -F "1 day late; smallest fix: move the deadline to day 19" gate.log

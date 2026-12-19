@@ -62,6 +62,8 @@ python -m unittest                           # about 20 s
 
 ```
 python -m dagproof examples/late.plan                        # exit 1
+"over": 1,
+"fix": {"deadline": 19}
 python -m dagproof examples/loop.plan                        # exit 1
 python -m dagproof examples/typo.plan                        # exit 2
 examples/typo.plan:5:20: E203
@@ -71,7 +73,7 @@ python -m dagproof check examples/release.plan examples/loop.plan    # exit 3
 python -m dagproof no_such.plan                              # exit 3
 ```
 
-`late.plan` misses its 18-day deadline by a 19-day chain; `loop.plan` has a cycle; `typo.plan` depends on `biuld`, which is never defined; the `task` keyword in `homoglyph_keyword.plan` has a Cyrillic `а`; `nul_byte.plan` has a NUL byte. The program never prints a Python traceback; an unexpected internal failure is `E900`, exit 2.
+`late.plan` misses its 18-day deadline by a 19-day chain, and says by how much (`over`) and the smallest date move that fixes it (`fix`); `loop.plan` has a cycle; `typo.plan` depends on `biuld`, which is never defined; the `task` keyword in `homoglyph_keyword.plan` has a Cyrillic `а`; `nul_byte.plan` has a NUL byte. The program never prints a Python traceback; an unexpected internal failure is `E900`, exit 2.
 
 Bad input the brief names, and what happens (all exit 2, codes in [SPEC.md](SPEC.md) 3):
 
@@ -112,6 +114,8 @@ python dist/dagproof.pyz examples/release.plan              # same answer as pyt
 ```
 
 One file, made with the standard `zipapp` module; `check` in it still runs with every solver module blocked (`tests/test_build.py`). Every tag `v*` builds the same file in CI after the full test suite and attaches it, together with `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`), to the [GitHub Release](https://github.com/AndroidiTesty/dagproof/releases/latest). Only the publishing job can write to the repository, and every action is pinned to a commit SHA.
+
+Use it as a CI gate: [`examples/ci/plan-gate.yml`](examples/ci/plan-gate.yml) turns a pull request red when a plan stops working, and says `over` and `fix`.
 
 ## Decisions
 

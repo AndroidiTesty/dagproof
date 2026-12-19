@@ -1,0 +1,92 @@
+# A plan as a gate: a pull request that makes a plan stop working turns red.
+#
+# Copy this file to .github/workflows/plan-gate.yml in your repository and set
+# PLANS to your plan files. On every pull request that touches them it
+# downloads dagproof.pyz from a dagproof release, verifies it against the
+# release's SHA256SUMS, solves every plan, checks each answer with dagproof's
+# independent checker, and fails when a plan has no schedule: a cycle, or a
+# deadline it cannot meet. A late plan says by how many days and which dates
+# are the smallest move that fixes it, for example:
+#
+#   ::error file=plans/release.plan::'release' cannot end before day 19, its
+#   limit is day 18: 1 day late; smallest fix: move the deadline to day 19
+#
+# dagproof's own CI runs the "plan gate" step below unchanged on its examples
+# (tools/gate_example.py, job "plan gate example" in .github/workflows/test.yml).
+
+name: plan gate
+
+on:
+  pull_request:
+    paths: ["plans/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  plans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DAGPROOF_VERSION: v1.2          # a release with "over" and "fix"
+      DAGPROOF: python dagproof.pyz   # how the gate runs dagproof
+      PLANS: plans/*.plan             # the plans to gate (a shell glob)
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: download dagproof.pyz and verify SHA256SUMS
+        shell: bash
+        run: |
+          base="https://github.com/AndroidiTesty/dagproof/releases/download/$DAGPROOF_VERSION"
+          curl -fsSL -O "$base/dagproof.pyz" -O "$base/SHA256SUMS"
+          sha256sum -c SHA256SUMS
+      - name: plan gate
+        shell: bash
+        run: |
+          # exit 0 when every plan in $PLANS has a schedule that check accepts
+          set +e
+          status=0
+          answer="$(mktemp)"
+          for plan in $PLANS; do
+            $DAGPROOF solve "$plan" -o "$answer"
+            solved=$?
+            if [ "$solved" -ge 2 ]; then
+              echo "::error file=$plan::dagproof cannot read this plan (exit $solved, error above)"
+              status=1
+              continue
+            fi
+            if ! $DAGPROOF check "$plan" "$answer"; then
+              echo "::error file=$plan::check rejected dagproof's own answer for this plan"
+              status=1
+              continue
+            fi
+            if [ "$solved" -eq 1 ]; then
+              python - "$plan" "$answer" <<'EOF'
+          import json, sys
+          plan = sys.argv[1]
+          with open(sys.argv[2], encoding="utf-8") as f:
+              a = json.load(f)
+          if a["reason"] == "cycle":
+              msg = "the plan has a cycle: " + " -> ".join(a["cycle"] + a["cycle"][:1])
+          else:
+              msg = "'%s' cannot end before day %d, its limit is day %d" % (a["task"], a["length"], a["limit"])
+              if "over" in a:
+                  msg += ": %d day%s late" % (a["over"], "" if a["over"] == 1 else "s")
+              fix = a.get("fix", {})
+              moves = ["the deadline to day %d" % fix["deadline"]] if "deadline" in fix else []
+              moves += ["the 'by' of '%s' to day %d" % kv for kv in fix.get("by", {}).items()]
+              if moves:
+                  msg += "; smallest fix: move " + ", ".join(moves)
+          print("::error file=%s::%s" % (plan, msg))
+          EOF
+              status=1
+            else
+              echo "$plan: OK"
+            fi
+          done
+          rm -f "$answer"
+          exit $status

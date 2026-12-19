@@ -12,7 +12,7 @@ Everything [README.md](../README.md) claims, with the test or the command that s
 
 ## Claims and the tests that prove them
 
-29 claims. `tests/test_readme_claims.py` reads this table and fails if a test named here does not exist, or if the number of claims above is not the number of rows.
+31 claims. `tests/test_readme_claims.py` reads this table and fails if a test named here does not exist, or if the number of claims above is not the number of rows.
 
 | Claim | Tests |
 |---|---|
@@ -21,7 +21,7 @@ Everything [README.md](../README.md) claims, with the test or the command that s
 | Renaming tasks, reordering lines or changing line endings does not change the answer | `tests.test_properties.Invariance.test_renaming_tasks`, `tests.test_properties.Invariance.test_reordering_and_reformatting_lines`, `tests.test_reader.FileLevel.test_line_endings_do_not_change_the_answer` |
 | Values stay exact up to 2 × 10^14: a 200 000-task chain of 10^9-day tasks is solved and checked, makespan exactly 2 × 10^14 (needs `DAGPROOF_SLOW=1`, about 10 s); in the default run, a 200-task chain of 10^9 days through solve and check, and checker arithmetic above 2^53 where a float would accept a wrong answer | `tests.test_solve.Feasible.test_max_values_200000_tasks`, `tests.test_solve.Feasible.test_large_values_stay_exact`, `tests.test_check.Checks.test_integers_above_2_53_are_exact` |
 | Every answer `solve` prints is accepted by the independent checker (round-1 plans over 1 MB with `DAGPROOF_SLOW=1`); a corrupted answer is rejected | `tests.test_roundtrip.RoundTrip.test_examples`, `tests.test_roundtrip.RoundTrip.test_hostile_fixtures`, `tests.test_roundtrip.RoundTrip.test_heldout_round1`, `tests.test_roundtrip.RoundTrip.test_random_property_plans`, `tests.test_roundtrip.RoundTrip.test_corrupted_answers_are_rejected` |
-| Every code `check` can print (C101–C151) is in the table of SPEC 5, and the table has no other | `tests.test_check.FailureCodes.test_every_code_is_in_the_spec_table` |
+| Every code `check` can print (C101–C158) is in the table of SPEC 5, and the table has no other | `tests.test_check.FailureCodes.test_every_code_is_in_the_spec_table` |
 | The checker imports no solver module, and `python -m dagproof check` runs (exit 0, 1, 2, 3) in a process where importing any solver module fails, with none loaded at the end | `tests.test_check.Independence.test_checker_imports_no_solver_module`, `tests.test_check.Independence.test_check_runs_with_the_solver_modules_blocked` |
 | `check` accepts a valid schedule that is not the earliest-start one, and rejects a task that starts before its dependency ends (C117) | `tests.test_check.Checks.test_good_non_earliest_schedule_accepted`, `tests.test_check.Checks.test_start_before_dependency_end` |
 | The forged 18-day schedule in the README is rejected with C117, and the hand-written alternative is accepted | `tests.test_readme_claims.ReadmeCommands.test_hand_written_answer_is_rejected_for_the_stated_reason`, `tests.test_readme_claims.ReadmeCommands.test_commands_give_the_stated_exit_codes` |
@@ -44,6 +44,8 @@ Everything [README.md](../README.md) claims, with the test or the command that s
 | The number of tests under Numbers is the number `python -m unittest` runs | `tests.test_readme_claims.Numbers.test_test_count` |
 | Every GitHub Action in the workflows is pinned to a full commit SHA, and only the release workflow's `publish` job may write to the repository | `tests.test_readme_claims.Workflows.test_actions_are_pinned_to_a_sha`, `tests.test_readme_claims.Workflows.test_only_publish_can_write` |
 | Line coverage of `dagproof/` stays at 95 % or more (`DAGPROOF_SLOW=1`) | `tests.test_coverage.LineCoverage.test_at_least_95_percent` |
+| A late plan says by how much (`over`) and the smallest date move that fixes it (`fix`): with the fix the plan solves, with any fixed date one day earlier it does not; `check` recomputes both from the plan and rejects every forgery (C152–C158) | `tests.test_over_fix.FixReallyFixes.test_random_plans`, `tests.test_over_fix.Solve.test_deadline_and_by_both_move`, `tests.test_over_fix.Check.test_over_wrong`, `tests.test_over_fix.Check.test_fix_moves_further_than_needed`, `tests.test_over_fix.Check.test_over_or_fix_on_a_plan_with_a_cycle` |
+| The CI gate example `examples/ci/plan-gate.yml`, its gate step run unchanged: a plan that fits passes; a late plan fails with `over` and `fix` in the message; a cycle or a broken plan fails too; the repository's CI runs it on a built `dagproof.pyz` | `tests.test_ci_gate.Gate.test_a_plan_that_fits_passes`, `tests.test_ci_gate.Gate.test_a_late_plan_fails_with_over_and_fix`, `tests.test_ci_gate.Gate.test_a_missed_by_is_named_in_the_fix`, `tests.test_ci_gate.Gate.test_a_cycle_and_a_broken_plan_fail`, `tests.test_ci_gate.Example.test_the_repository_ci_runs_this_gate` |
 | `python tools/build_pyz.py` builds one file that solves and checks like `python -m dagproof`, and its `check` runs with the solver modules blocked | `tests.test_build.Pyz.test_solve_release_plan`, `tests.test_build.Pyz.test_check`, `tests.test_build.Pyz.test_check_runs_with_the_solver_modules_blocked` |
 
 ## The proof baseline
@@ -98,7 +100,7 @@ Twice, an agent with no prior context and only the competition rules cloned the 
 
 ## Numbers
 
-**Tests.** `python -m unittest` runs **284 tests**; the slow ones are skipped unless `DAGPROOF_SLOW=1` is set. They regenerate the round-2 held-out files over 1 MB from the sealed generators, run the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files, the over-limit cases read line by line and the line-coverage measurement. Every kind of check has a fast representative in the default run. (`tests.test_readme_claims.Numbers.test_test_count` keeps the bold number equal to what `unittest` discovers.)
+**Tests.** `python -m unittest` runs **292 tests**; the slow ones are skipped unless `DAGPROOF_SLOW=1` is set. They regenerate the round-2 held-out files over 1 MB from the sealed generators, run the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files, the over-limit cases read line by line and the line-coverage measurement. Every kind of check has a fast representative in the default run. (`tests.test_readme_claims.Numbers.test_test_count` keeps the bold number equal to what `unittest` discovers.)
 
 **CI.** Every push runs [`.github/workflows/test.yml`](../.github/workflows/test.yml): `python -m unittest` on ubuntu, macOS and Windows with Python 3.10, 3.12 and 3.13, and one ubuntu / Python 3.12 job with `DAGPROOF_SLOW=1`. Run 50472885681 (commit `b2b7e89`, 19 Dec 2026, 239 tests): all ten jobs passed; the default jobs took 19 to 80 s each (Windows / Python 3.10 the slowest), the slow job 278 s, setup included (job start and end times from the GitHub API).
 

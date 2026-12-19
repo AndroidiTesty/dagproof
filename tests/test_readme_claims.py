@@ -14,8 +14,8 @@
   tools/graphlib_baseline.py measures (the full table needs the slow
   regeneration, DAGPROOF_SLOW=1);
 - the test count under "## Numbers" is what unittest discovers;
-- the workflows pin every action to a commit SHA and only the release
-  workflow's publish job can write.
+- the workflows, and the example workflows in examples/ci, pin every action
+  to a commit SHA and only the release workflow's publish job can write.
 """
 
 import importlib
@@ -31,6 +31,7 @@ from tests.helpers import ROOT
 README = os.path.join(ROOT, "README.md")
 EVIDENCE = os.path.join(ROOT, "docs", "EVIDENCE.md")
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+EXAMPLE_WORKFLOWS = os.path.join(ROOT, "examples", "ci")
 SLOW = os.environ.get("DAGPROOF_SLOW") == "1"
 
 
@@ -241,9 +242,13 @@ class Numbers(unittest.TestCase):
 
 class Workflows(unittest.TestCase):
     def files(self):
-        names = sorted(n for n in os.listdir(WORKFLOWS) if n.endswith((".yml", ".yaml")))
-        self.assertTrue(names)
-        return [(n, read(os.path.join(WORKFLOWS, n))) for n in names]
+        # the repository's workflows and the example workflows for users
+        found = []
+        for d in (WORKFLOWS, EXAMPLE_WORKFLOWS):
+            names = sorted(n for n in os.listdir(d) if n.endswith((".yml", ".yaml")))
+            self.assertTrue(names, d)
+            found += [(n, read(os.path.join(d, n))) for n in names]
+        return found
 
     def test_actions_are_pinned_to_a_sha(self):
         seen = 0
