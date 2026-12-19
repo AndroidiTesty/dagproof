@@ -52,6 +52,17 @@ Failure codes (one per distinct condition):
   C149 "length" != sum of the chain's durations
   C150 "length" <= "limit" (proves nothing)
   C151 a task repeats in the chain (a chain round a cycle proves nothing)
+ infeasible, deadline, optional "over" and "fix" (SPEC 4.2, added in v1.2)
+  C152 "over" is present and is not a JSON integer
+  C153 "over" != the largest (earliest possible end - limit) over all tasks
+  C154 "fix" is present and is not an object whose only keys are "deadline"
+       (a JSON integer) and "by" (an object of names to JSON integers)
+  C155 "fix" moves a date the plan does not have ("deadline" without a
+       deadline line, a "by" entry for an unknown task or one without by)
+  C156 the plan is still infeasible with the dates in "fix"
+  C157 "fix" is not the smallest: a date that need not move, or moved
+       further than needed
+  C158 "over" or "fix" is present but the plan has a cycle (no date fixes it)
 
 Decisions where SPEC section 5 leaves room:
 - The feasible schedule is not required to be the earliest-start one (section 5
@@ -64,6 +75,10 @@ Decisions where SPEC section 5 leaves room:
   valid proof); section 5 does not require the cycle to win.
 - Duplicate keys (only detectable when the JSON was loaded with
   load_answer / object_pairs_hook) fail with C104.
+- "over" and "fix" (SPEC 4.2, v1.2) are optional, so older answers stay
+  valid; when present they are checked against earliest ends that this
+  module computes itself from the plan (_earliest_ends, Kahn's algorithm),
+  never taken from the answer or the solver.
 - (SPEC 5.1, added after held-out round 2) A deadline chain must list distinct
   tasks (C151); an integer with more than 20 digits is valid JSON and fails
   with C105 where a number is required (exit 1, not a usage error).
@@ -423,6 +438,108 @@ def _check_deadline(tasks, deadline, ans):
         _fail("C149", f"'length' {length} != chain sum {total}")
     if length <= limit:
         _fail("C150", f"'length' {length} <= 'limit' {limit}")
+    if "over" in ans or "fix" in ans:
+        _check_over_and_fix(tasks, deadline, ans)
+
+
+def _earliest_ends(tasks):
+    """{name: earliest end} by Kahn's algorithm, or None if the plan has a cycle.
+    The earliest end of a task is the longest chain into it: no schedule ends
+    it sooner, and starting every task as early as possible reaches it."""
+    indeg = {}
+    dependents = {}
+    for name, (dur, deps, by) in tasks.items():
+        indeg[name] = len(deps)
+        for d in deps:
+            dependents.setdefault(d, []).append(name)
+    start = {name: 0 for name in tasks}
+    end = {}
+    ready = [name for name, k in indeg.items() if k == 0]
+    while ready:
+        name = ready.pop()
+        e = start[name] + tasks[name][0]
+        end[name] = e
+        for m in dependents.get(name, ()):
+            if start[m] < e:
+                start[m] = e
+            indeg[m] -= 1
+            if indeg[m] == 0:
+                ready.append(m)
+    if len(end) != len(tasks):
+        return None
+    return end
+
+
+def _check_over_and_fix(tasks, deadline, ans):
+    """SPEC 4.2 and 5 (v1.2): "over" is how late the plan is, "fix" the
+    smallest change of dates that makes it feasible. Both are recomputed."""
+    over = ans.get("over")
+    fix = ans.get("fix")
+    if "over" in ans and not _is_int(over):
+        _fail("C152", "'over' must be a JSON integer")
+    if "fix" in ans:
+        if not isinstance(fix, dict):
+            _fail("C154", "'fix' must be an object")
+        _dups(fix, "'fix'")
+        for key in fix:
+            if key not in ("deadline", "by"):
+                _fail("C154", f"'fix' has unknown key {key!r}")
+        if "deadline" in fix and not _is_int(fix["deadline"]):
+            _fail("C154", "'fix' 'deadline' must be a JSON integer")
+        if "by" in fix:
+            fby = fix["by"]
+            if not isinstance(fby, dict):
+                _fail("C154", "'fix' 'by' must be an object")
+            _dups(fby, "'fix' 'by'")
+            for name, value in fby.items():
+                if not _is_int(value):
+                    _fail("C154", f"'fix' 'by' of {name!r} must be a JSON integer")
+    end = _earliest_ends(tasks)
+    if end is None:
+        _fail("C158", "the plan has a cycle; no change of dates makes it feasible")
+    if "over" in ans:
+        worst = None
+        for name, (dur, deps, by) in tasks.items():
+            lim = _limit(tasks, deadline, name)
+            if lim is not None and (worst is None or end[name] - lim > worst):
+                worst = end[name] - lim
+        if over != worst:
+            _fail("C153", f"'over' {over} != {worst}, the largest earliest end minus limit")
+    if "fix" in ans:
+        fby = fix.get("by", {})
+        if "deadline" in fix and deadline is None:
+            _fail("C155", "'fix' moves the deadline, but the plan has no deadline")
+        for name in fby:
+            if name not in tasks:
+                _fail("C155", f"'fix' 'by' names unknown task {name!r}")
+            if tasks[name][2] is None:
+                _fail("C155", f"'fix' 'by' names {name!r}, which has no by")
+        new_deadline = fix.get("deadline", deadline)
+        latest = max(end.values())
+        if new_deadline is not None and latest > new_deadline:
+            _fail("C156", f"with deadline {new_deadline} the plan is still infeasible: "
+                  f"a task cannot end before day {latest}")
+        for name, (dur, deps, by) in tasks.items():
+            if by is None:
+                continue
+            new_by = fby.get(name, by)
+            if end[name] > new_by:
+                _fail("C156", f"with by {new_by} the plan is still infeasible: "
+                      f"{name!r} cannot end before day {end[name]}")
+        # feasible now; each listed date must be exactly the smallest that works
+        if "deadline" in fix:
+            need = max(deadline, latest)
+            if fix["deadline"] == deadline or fix["deadline"] != need:
+                _fail("C157", f"'fix' 'deadline' {fix['deadline']} is not the smallest "
+                      f"change: the deadline must be {need}" +
+                      (" (it need not move)" if need == deadline else ""))
+        for name, value in fby.items():
+            by = tasks[name][2]
+            need = max(by, end[name])
+            if value == by or value != need:
+                _fail("C157", f"'fix' 'by' of {name!r} {value} is not the smallest "
+                      f"change: it must be {need}" +
+                      (" (it need not move)" if need == by else ""))
 
 
 # ------------------------------------------------------------ command line

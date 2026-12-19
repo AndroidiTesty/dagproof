@@ -152,7 +152,8 @@ class Deadlines(SolveCase):
                        "task test 4d after build\n", 1)
         self.assertEqual(a, {"dagproof": 1, "status": "infeasible", "reason": "deadline",
                              "task": "test", "limit": 18,
-                             "chain": ["design", "build", "test"], "length": 19})
+                             "chain": ["design", "build", "test"], "length": 19,
+                             "over": 1, "fix": {"deadline": 19}})
 
     def test_by_one_day_late(self):
         a = self.solve("task a 3d\ntask b 3d after a by 5d\n", 1)
@@ -216,7 +217,7 @@ class AnswerFormat(unittest.TestCase):
         self.assertEqual(keys, ["dagproof", "status", "reason", "cycle"])
         keys, _ = self.keys("task a 2d by 1d\n")
         self.assertEqual(keys, ["dagproof", "status", "reason", "task", "limit", "chain",
-                                "length"])
+                                "length", "over", "fix"])
 
     def test_schedule_in_definition_order(self):
         r = solve_bytes("task z 1d\ntask a 1d after z\ntask m 1d\n")

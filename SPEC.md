@@ -164,12 +164,19 @@ Cycle:
 Deadline:
 
 ```json
-{"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "test", "limit": 18, "chain": ["design", "build", "test"], "length": 19}
+{"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "test", "limit": 18, "chain": ["design", "build", "test"], "length": 19, "over": 1, "fix": {"deadline": 19}}
 ```
 
 `chain` is a dependency chain (each task in the `after` list of the next) that ends with `task`. `length` is the sum of the chain's durations. `limit` is the tighter of `task`'s own `by` and the plan's `deadline`. `length > limit` proves that `task` cannot end in time in any schedule.
 
 If a plan has both a cycle and a missed deadline, the answer is the cycle.
+
+(added in v1.2, 19 Dec; new keys only, every earlier key keeps its meaning, `dagproof` stays `1`) A deadline answer also says how late the plan is and the smallest change of dates that makes it feasible. Both follow from the **earliest end** of each task: the length of the longest chain into it, which is the earliest the task can end in any schedule (the chain proves it cannot end sooner; starting every task as early as possible reaches it).
+
+- `over` is the largest earliest end minus limit over all tasks that have a limit: the number of days the plan is late. Moving every date (each `by` and the `deadline`) `over` days later makes the plan feasible, and no smaller common move does. `solve` names the task with the largest overrun and the longest chain into it, so in its answers `over = length - limit`.
+- `fix` lists only the dates that must move, each moved to the earliest day that works: `"deadline"` is the largest earliest end, present only when that is later than the plan's deadline; `"by"` maps each task whose earliest end is later than its own `by` to that earliest end, in the order the tasks are defined, present only when some `by` must move. With these dates the earliest-start schedule meets every limit, and no date in `fix` can be earlier, so it is the smallest fix by moving dates (each date separately). Example with a missed `by` as well: `"fix": {"deadline": 19, "by": {"test": 19}}`.
+- Shortening tasks instead of moving dates: any change that only shortens tasks must take at least `length - limit` days off the tasks of `chain` in total, because the chain stays a chain. `dagproof` gives this lower bound, not a shortening plan: the cheapest set of shortenings that fixes every chain at once is an optimisation problem without a proof as short as a chain.
+- A cycle answer has no `over` or `fix`: no change of dates fixes a cycle, and the smallest set of dependencies whose removal breaks every cycle (a minimum feedback arc set) is NP-hard to find; removing a dependency also changes what the plan says, which is the author's decision.
 
 (added after held-out round 2) A deadline `chain` lists distinct tasks: a chain that goes round a cycle can reach any length and proves nothing. When several tasks miss their limit, a true proof for any of them is valid; `solve` names the task with the largest overrun (end minus limit), and among equal overruns the name that sorts first by code point. All numbers are exact integers; the largest value a valid plan can produce is 200 000 × 1 000 000 000 = 2 × 10^14.
 
@@ -180,6 +187,7 @@ If a plan has both a cycle and a missed deadline, the answer is the cycle.
 - Feasible answer: `dagproof` is `1`; every task of the plan appears in `schedule` exactly once and no other key does; every entry is two non-negative integers with `end = start + duration`; every task starts no earlier than every task in its `after` list ends; every task ends within its limit; `makespan` equals the largest end; `critical_path` is a non-empty chain of plan tasks where each is in the `after` list of the next, whose durations sum to `makespan`. (Plans whose makespan is 0 may give any single task as the critical path.)
 - Infeasible `cycle`: every element is a plan task, no task repeats, each is in the `after` list of the next, and the last is in the `after` list of the first.
 - Infeasible `deadline`: `task` is a plan task; `limit` equals the tighter of its `by` and the plan's `deadline` (a task with neither has no limit and the answer is invalid); `chain` is a chain of distinct plan tasks ending with `task` (distinct: added after held-out round 2); `length` is the sum of their durations; `length > limit`.
+- Infeasible `deadline`, `over` and `fix` (added in v1.2): both are optional, so an answer without them stays valid. When present, `check` computes the earliest end of every task from the plan itself (never from the answer) and requires: the plan has no cycle; `over` is a JSON integer equal to the largest earliest end minus limit; `fix` is an object with no keys other than `deadline` (a JSON integer) and `by` (an object of task names to JSON integers), names only dates the plan has (its `deadline`, the `by` of tasks that have one), makes every earliest end meet its new limit, and moves each listed date to exactly the earliest day that works (a listed date that need not move, or is moved further, is invalid).
 - Unknown keys at the top level are ignored. Numbers must be JSON integers (not `5.0`, not strings).
 
 `check` never calls the solver.
@@ -193,7 +201,7 @@ If a plan has both a cycle and a missed deadline, the answer is the cycle.
 | C101 | any answer | answer is not a JSON object |
 | C102 | any answer | `dagproof` is missing or is not the integer 1 |
 | C103 | any answer | `status` is missing or is not `feasible` / `infeasible` |
-| C104 | any answer | a duplicate key in the top-level object or in `schedule` |
+| C104 | any answer | a duplicate key in the top-level object, in `schedule`, in `fix` or in `fix.by` |
 | C105 | any answer | a number where the answer needs one has more than 20 digits (valid JSON, but no valid value is that large) |
 | C106 | any answer | the answer file is larger than 64 MiB (see 5.1) |
 | C107 | any answer | the answer is valid JSON nested deeper than 512 levels (see 5.1) |
@@ -230,6 +238,13 @@ If a plan has both a cycle and a missed deadline, the answer is the cycle.
 | C149 | infeasible, deadline | `length` != sum of the chain's durations |
 | C150 | infeasible, deadline | `length` <= `limit` (proves nothing) |
 | C151 | infeasible, deadline | a task repeats in the chain (a chain round a cycle proves nothing) |
+| C152 | infeasible, deadline | `over` is present and is not a JSON integer (v1.2) |
+| C153 | infeasible, deadline | `over` != the largest earliest end minus limit, computed by `check` from the plan (v1.2) |
+| C154 | infeasible, deadline | `fix` is present and is not an object whose only keys are `deadline` (a JSON integer) and `by` (an object of names to JSON integers) (v1.2) |
+| C155 | infeasible, deadline | `fix` moves a date the plan does not have: `deadline` without a deadline line, a `by` entry for an unknown task or a task without `by` (v1.2) |
+| C156 | infeasible, deadline | with the dates in `fix` some task still cannot end within its limit (the fix does not fix the plan) (v1.2) |
+| C157 | infeasible, deadline | `fix` is not the smallest: it lists a date that need not move, or moves one further than the earliest day that works (v1.2) |
+| C158 | infeasible, deadline | `over` or `fix` is present but the plan has a cycle, so no change of dates makes it feasible (v1.2) |
 
 ### 5.1 Clarifications (added after held-out round 2)
 

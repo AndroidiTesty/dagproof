@@ -98,3 +98,42 @@ def verify(graph, ans):
     length = check_chain(graph, chain)
     assert is_int(ans["length"]) and ans["length"] == length
     assert length > lim
+    if "over" in ans or "fix" in ans:
+        verify_over_and_fix(graph, ans)
+
+
+def earliest_ends(graph):
+    """Longest chain into every task by plain relaxation (n rounds at most),
+    or None if the plan has a cycle. Slow on purpose: a third way to the
+    same numbers, only for the small plans the tests generate."""
+    tasks = graph["tasks"]
+    end = {n: tasks[n][0] for n in tasks}
+    for _ in range(len(tasks) + 1):
+        changed = False
+        for n, (dur, by, deps) in tasks.items():
+            e = max([end[d] for d in deps] + [0]) + dur
+            if e > end[n]:
+                end[n] = e
+                changed = True
+        if not changed:
+            return end
+    return None
+
+
+def verify_over_and_fix(graph, ans):
+    """SPEC 4.2 (v1.2): over = largest earliest end minus limit; fix = the
+    deadline moved to the largest end if it is passed, every missed by moved
+    to its task's earliest end, nothing else."""
+    tasks = graph["tasks"]
+    end = earliest_ends(graph)
+    assert end is not None, "over/fix on a plan with a cycle"
+    over = max(end[n] - limit_of(graph, n) for n in tasks if limit_of(graph, n) is not None)
+    assert is_int(ans["over"]) and ans["over"] == over, "wrong over"
+    want = {}
+    dl = graph["deadline"]
+    if dl is not None and max(end.values()) > dl:
+        want["deadline"] = max(end.values())
+    by = {n: end[n] for n, (dur, b, deps) in tasks.items() if b is not None and end[n] > b}
+    if by:
+        want["by"] = by
+    assert ans["fix"] == want, "wrong fix %r, want %r" % (ans["fix"], want)

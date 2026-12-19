@@ -98,7 +98,7 @@ Twice, an agent with no prior context and only the competition rules cloned the 
 
 ## Numbers
 
-**Tests.** `python -m unittest` runs **254 tests**; the slow ones are skipped unless `DAGPROOF_SLOW=1` is set. They regenerate the round-2 held-out files over 1 MB from the sealed generators, run the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files, the over-limit cases read line by line and the line-coverage measurement. Every kind of check has a fast representative in the default run. (`tests.test_readme_claims.Numbers.test_test_count` keeps the bold number equal to what `unittest` discovers.)
+**Tests.** `python -m unittest` runs **284 tests**; the slow ones are skipped unless `DAGPROOF_SLOW=1` is set. They regenerate the round-2 held-out files over 1 MB from the sealed generators, run the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files, the over-limit cases read line by line and the line-coverage measurement. Every kind of check has a fast representative in the default run. (`tests.test_readme_claims.Numbers.test_test_count` keeps the bold number equal to what `unittest` discovers.)
 
 **CI.** Every push runs [`.github/workflows/test.yml`](../.github/workflows/test.yml): `python -m unittest` on ubuntu, macOS and Windows with Python 3.10, 3.12 and 3.13, and one ubuntu / Python 3.12 job with `DAGPROOF_SLOW=1`. Run 50472885681 (commit `b2b7e89`, 19 Dec 2026, 239 tests): all ten jobs passed; the default jobs took 19 to 80 s each (Windows / Python 3.10 the slowest), the slow job 278 s, setup included (job start and end times from the GitHub API).
 

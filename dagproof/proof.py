@@ -40,8 +40,21 @@ def answer(plan, result):
             ("limit", result.limit),
             ("chain", [names[t] for t in result.chain]),
             ("length", result.length),
+            ("over", result.over),
+            ("fix", _fix(plan, result)),
         ]
     raise TypeError("unknown result " + type(result).__name__)
+
+
+def _fix(plan, result):
+    """SPEC 4.2: only the dates that must move, deadline first, then the
+    `by` dates in the order the tasks are defined."""
+    fix = {}
+    if result.fix_deadline is not None:
+        fix["deadline"] = result.fix_deadline
+    if result.fix_by:
+        fix["by"] = {plan.names[t]: value for t, value in result.fix_by}
+    return fix
 
 
 def render(plan, result):

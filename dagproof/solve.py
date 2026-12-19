@@ -9,7 +9,11 @@
    task gives a chain whose durations sum to that task's end: the longest
    path into the task, which is the proof that it cannot end earlier.
 3. Every task whose end exceeds its limit misses the deadline; the chain to
-   it is the proof.
+   it is the proof. The earliest ends are also the earliest each task can end
+   in any schedule, so they give the overrun (`over`, the largest end minus
+   limit) and the smallest change of dates that makes the plan feasible
+   (`fix`: the deadline moves to the largest end, each `by` that is missed
+   moves to its task's end; SPEC 4.2).
 
 Ties are broken by task name, never by line order, so reordering the lines
 of a plan does not change the answer.
@@ -36,13 +40,16 @@ class Cycle:
 
 
 class DeadlineMissed:
-    __slots__ = ("task", "limit", "chain", "length")
+    __slots__ = ("task", "limit", "chain", "length", "over", "fix_deadline", "fix_by")
 
-    def __init__(self, task, limit, chain, length):
+    def __init__(self, task, limit, chain, length, over=None, fix_deadline=None, fix_by=()):
         self.task = task
         self.limit = limit
         self.chain = chain                      # list of task indices
         self.length = length
+        self.over = over                        # largest end minus limit (SPEC 4.2)
+        self.fix_deadline = fix_deadline        # new deadline, or None if it need not move
+        self.fix_by = list(fix_by)              # [(task index, new by)] in definition order
 
 
 def topological_order(plan):
@@ -139,7 +146,17 @@ def solve(plan):
                 worst = t
                 worst_over = over
     if worst >= 0:
-        return DeadlineMissed(worst, plan.limit(worst), chain_to(pred, worst), end[worst])
+        # Every task's end is the earliest it can end in any schedule (the
+        # chain to it proves that), so these are the smallest dates that work.
+        fix_deadline = None
+        if plan.deadline is not None:
+            latest = max(end)
+            if latest > plan.deadline:
+                fix_deadline = latest
+        by = plan.by
+        fix_by = [(t, end[t]) for t in range(n) if by[t] is not None and end[t] > by[t]]
+        return DeadlineMissed(worst, plan.limit(worst), chain_to(pred, worst), end[worst],
+                              worst_over, fix_deadline, fix_by)
 
     last = 0
     for t in range(1, n):

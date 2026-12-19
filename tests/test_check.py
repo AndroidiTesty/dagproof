@@ -586,7 +586,7 @@ class FailureCodes(unittest.TestCase):
         with open(os.path.join(root, "SPEC.md"), encoding="utf-8") as f:
             spec = f.read()
         table = set(re.findall(r"^\| (C1\d\d) \| ", spec, re.M))
-        self.assertEqual(len(used), 40)
+        self.assertEqual(len(used), 47)    # 40, then C152-C158 (v1.2, over and fix)
         self.assertEqual(used, table)
 
 
