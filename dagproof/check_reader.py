@@ -279,7 +279,7 @@ def _line_start(data, i):
     return data.rfind(b"\n", 0, i) + 1
 
 
-# (judge run 2) A file with more task or dependency entries than the limits
+# (outside test run 2) A file with more task or dependency entries than the limits
 # is E105 or E106 unless some line holds a line error, which comes first
 # (SPEC 1.5). Reading every line of such a file the normal way took 12.7 s for
 # 16 MiB. _over_limit_prepass decides it in bulk instead: every distinct line

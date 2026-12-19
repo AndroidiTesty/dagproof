@@ -223,7 +223,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(run(["check", p, p]).code, 3)
 
     def test_check_usage_errors_have_the_same_shape_as_solve(self):
-        # judge run 1: check printed "usage error: ..." without the usage text
+        # outside test run 1: check printed "usage error: ..." without the usage text
         # and raw OS text such as "[Errno 2] No such file or directory"
         plan = os.path.join(EXAMPLES, "release.plan")
         with tempfile.TemporaryDirectory() as d:
@@ -244,7 +244,7 @@ class CommandLine(unittest.TestCase):
                     self.assertNotIn("usage error", r.err)
 
     def test_unreadable_paths_have_one_message_in_solve_and_check(self):
-        # judge run 2, D4: a directory gave "PermissionError" in solve and
+        # outside test run 2, D4: a directory gave "PermissionError" in solve and
         # "IsADirectoryError" in check. Now one human message in both.
         plan = os.path.join(EXAMPLES, "release.plan")
         with tempfile.TemporaryDirectory() as d:

@@ -42,7 +42,7 @@ def read_input(path, stdin):
 
 
 def _reason(e):
-    """A human reason, never a Python exception name (judge run 2); the
+    """A human reason, never a Python exception name (outside test run 2); the
     checker says the same words (check.py, _cannot_read)."""
     if isinstance(e, FileNotFoundError):
         return "file not found"

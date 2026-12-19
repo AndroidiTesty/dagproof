@@ -11,7 +11,7 @@ byte order mark is removed.
 
 Blank and comment-only lines are skipped by regular expressions over the
 whole text, never one Python step per line: a 16 MiB file of empty lines
-takes about a second (judge run 1 measured 28 s before).
+takes about a second (outside test run 1 measured 28 s before).
 """
 
 import re
@@ -346,7 +346,7 @@ def statements(data):
 
 
 # ------------------------------------------------- files over a count limit
-# (judge run 2) Past 200 000 tasks or 1 000 000 dependencies the answer is
+# (outside test run 2) Past 200 000 tasks or 1 000 000 dependencies the answer is
 # E105 or E106, unless a line holds a line error, which is reported first
 # (SPEC 1.5). Reading all lines of such a file one by one took 6.7 s for
 # 16 MiB; here every distinct line is classified once. _PLAIN_LINE accepts

@@ -90,7 +90,7 @@ class Feasible(SolveCase):
 
     def test_large_values_stay_exact(self):
         # 200 x 1e9 = 2e11: no float, no overflow; the answer also passes the
-        # independent checker after a JSON round trip (judge run 2, D2)
+        # independent checker after a JSON round trip (outside test run 2, D2)
         text = "task t0 1000000000d\n" + "".join(
             "task t%d 1000000000d after t%d\n" % (i, i - 1) for i in range(1, 200))
         a = self.solve(text, 0)
@@ -100,7 +100,7 @@ class Feasible(SolveCase):
 
     @unittest.skipUnless(SLOW, "200 000 tasks, solve and check take about 10 s; set DAGPROOF_SLOW=1")
     def test_max_values_200000_tasks(self):
-        # judge run 2, D2: the largest value a valid plan can produce,
+        # outside test run 2, D2: the largest value a valid plan can produce,
         # 200 000 x 1 000 000 000 = 2 x 10^14 (SPEC 4.2), solved and checked
         text = "task t0 1000000000d\n" + "".join(
             "task t%d 1000000000d after t%d\n" % (i, i - 1) for i in range(1, 200000))

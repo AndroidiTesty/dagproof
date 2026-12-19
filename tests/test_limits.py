@@ -117,7 +117,7 @@ class DependencyLimit(unittest.TestCase):
 
 
 class LineCount(unittest.TestCase):
-    """Many lines with nothing to read (judge run 1: a 16 MiB file of empty
+    """Many lines with nothing to read (outside test run 1: a 16 MiB file of empty
     lines took 28 s in solve and 39-44 s in check, one Python step per line).
     Both readers now skip blank and comment-only lines in bulk. The bound is
     generous (the 4 MiB files take about 0.3 s each on the build machine); it
@@ -141,7 +141,7 @@ class LineCount(unittest.TestCase):
 
     @unittest.skipUnless(SLOW, "five 16 MiB files through both readers; set DAGPROOF_SLOW=1")
     def test_16_mib_blank_lines_are_cheap_in_both_readers(self):
-        # judge run 2: README's numbers are for 16 MiB, the fast test uses 4 MiB
+        # outside test run 2: README's numbers are for 16 MiB, the fast test uses 4 MiB
         self.run_cases(self.cases(16 * 1024 * 1024), ", 16 MiB")
 
     def run_cases(self, cases, size):
@@ -182,7 +182,7 @@ def read_error(read, error, data):
 
 
 class OverLimit(unittest.TestCase):
-    """Files over the task or dependency limit (judge run 2: a 16 MiB file of
+    """Files over the task or dependency limit (outside test run 2: a 16 MiB file of
     932 067 `task a 0d after b` lines ending in an error took 6.7 s in solve
     and 12.7 s in check). Both readers now classify each distinct line once;
     line errors still come before E105 and E106 (SPEC 1.5)."""

@@ -15,8 +15,8 @@ Failure codes (one per distinct condition):
   C103 "status" is missing or is not "feasible" / "infeasible"
   C104 a duplicate key in the top-level object or in "schedule"
   C105 a number has more than 20 digits (valid JSON, but no valid value is that large)
-  C106 the answer file is larger than 64 MiB (SPEC 5.1, added after judge run 2)
-  C107 the answer nests deeper than 512 levels (SPEC 5.1, added after judge run 2)
+  C106 the answer file is larger than 64 MiB (SPEC 5.1, added after outside test run 2)
+  C107 the answer nests deeper than 512 levels (SPEC 5.1, added after outside test run 2)
  feasible
   C110 "schedule" is missing or not an object
   C111 a plan task is missing from "schedule"
@@ -126,7 +126,7 @@ def _parse_int(s):
     return int(s)
 
 
-# (SPEC 5.1, added after judge run 2) Limits of the answer file. They are
+# (SPEC 5.1, added after outside test run 2) Limits of the answer file. They are
 # limits of this checker, not of JSON, so going over one is an invalid answer
 # (exit 1, C106 / C107), never "not valid JSON" (exit 3): Python's recursion
 # limit must not decide the exit code. The largest answer `solve` can print
@@ -446,7 +446,7 @@ def _usage(stderr, message):
 
 
 def _cannot_read(what, path, e):
-    """`cannot read <path>: <reason>`, the same words as solve (judge run 2:
+    """`cannot read <path>: <reason>`, the same words as solve (outside test run 2:
     no Python exception names). `what` is kept for the caller's readability."""
     if isinstance(e, FileNotFoundError):
         reason = "file not found"

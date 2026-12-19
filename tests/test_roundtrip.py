@@ -166,7 +166,7 @@ class ReadersAgree(unittest.TestCase):
                 self.agree(data, "recorded case")
 
     def test_bulk_skip_of_blank_lines(self):
-        # both readers skip blank and comment-only lines in bulk (judge run 1,
+        # both readers skip blank and comment-only lines in bulk (outside test run 1,
         # 16 MiB of empty lines); every line that can hold an error is still read
         cases = [
             b"\xef\xbb\xbf\n\n# c\ntask a 1d\n",

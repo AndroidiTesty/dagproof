@@ -130,7 +130,7 @@ class PlanErrors(unittest.TestCase):
         self.err(b"deadline 1d\ntask a 1d\ndeadline 2d\n", "E205", 3, 1)
 
     def test_after_twice_is_not_called_by_before_after(self):
-        # judge run 1: `after a after c` has no `by`, yet the message said
+        # outside test run 1: `after a after c` has no `by`, yet the message said
         # "'by' before 'after'"; the code and position were already right.
         # This is the one test that reads a message: it must not name `by`.
         plan = b"task a 1d\ntask c 1d\ntask b 1d after a after c\n"
@@ -340,7 +340,7 @@ class Checks(unittest.TestCase):
                   "cycle": ["a", "b", "c", "a", "b", "c"]}, "C133", parse(CYC))
 
     def test_deadline_chain_round_a_cycle_rejected(self):
-        # held-out round 2 c67 and judge run 1: a chain that goes round a cycle
+        # held-out round 2 c67 and outside test run 1: a chain that goes round a cycle
         # reaches any length and proves nothing (SPEC 4.2 and 5.1, C151)
         pl = parse(b"deadline 100d\ntask a 1d after b\ntask b 1d after a\n")
         self.bad({"dagproof": 1, "status": "infeasible", "reason": "deadline", "task": "a",
@@ -387,7 +387,7 @@ class Checks(unittest.TestCase):
         self.bad(C.load_answer(text), "C104")
 
     def test_integers_above_2_53_are_exact(self):
-        # judge run 2, D2: the checker's arithmetic is exact integers. Around
+        # outside test run 2, D2: the checker's arithmetic is exact integers. Around
         # 2^53 a float cannot tell n from n + 1, so each answer below would pass
         # a checker that used floats.
         big = 2 ** 53
@@ -476,7 +476,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli(["check", p, self.f("a", b"\xff{}")])[0], 3)
 
     def test_long_integers_are_invalid_answers_not_usage_errors(self):
-        # held-out round 2 c32 and judge run 1: a 5000-digit integer is valid
+        # held-out round 2 c32 and outside test run 1: a 5000-digit integer is valid
         # JSON; Python 3.11+ refuses to convert it, which must not leak into
         # the exit code (SPEC 5.1, "Long integers": exit 1, C105)
         p = self.f("p", SAMPLE)
@@ -494,7 +494,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli(["check", p, a]), (0, ""))
 
     def test_deep_nesting_is_an_invalid_answer_not_a_usage_error(self):
-        # judge run 2, D1: valid JSON nested 3000 deep (under an ignored key) or
+        # outside test run 2, D1: valid JSON nested 3000 deep (under an ignored key) or
         # 100000 deep (not an object) gave exit 3 "not valid JSON" because
         # Python's recursion limit decided. SPEC 5.1: over 512 levels is C107, exit 1.
         p = self.f("p", SAMPLE)
@@ -539,7 +539,7 @@ class Cli(unittest.TestCase):
                 self.assertFalse(C._is_valid_json(t))
 
     def test_answer_file_size_cap(self):
-        # judge run 2, D6: the answer was read whole whatever its size. SPEC 5.1:
+        # outside test run 2, D6: the answer was read whole whatever its size. SPEC 5.1:
         # over 64 MiB is C106, exit 1; the plan is still read first.
         p = self.f("p", SAMPLE)
         text = json.dumps(GOOD)
@@ -575,7 +575,7 @@ class Cli(unittest.TestCase):
 
 class FailureCodes(unittest.TestCase):
     def test_every_code_is_in_the_spec_table(self):
-        # judge run 2, D3: the C codes were documented nowhere. SPEC 5 now has
+        # outside test run 2, D3: the C codes were documented nowhere. SPEC 5 now has
         # a table; every code the checker can print is in it, and no other.
         import re
         with open(C.__file__, encoding="utf-8") as f:
@@ -612,7 +612,7 @@ class Independence(unittest.TestCase):
                         self.assertFalse(a.name.startswith("dagproof"), (mod, a.name))
 
     def test_check_runs_with_the_solver_modules_blocked(self):
-        # judge run 2: the static test above would not see importlib or
+        # outside test run 2: the static test above would not see importlib or
         # __import__. Here `python -m dagproof check` runs in a fresh process
         # in which importing any solver module fails (sys.modules[name] = None),
         # and no solver module is loaded at the end.
