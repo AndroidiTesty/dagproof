@@ -186,9 +186,12 @@ class ProofBaseline(unittest.TestCase):
         self.assertEqual(va["diff"], va["cases"])
         self.assertEqual(fs["no proof"], fs["cases"])
         self.assertEqual((va["dagproof"], fs["dagproof"]), (0, 0))
+        # a second solver you trust catches both too (first floor k2, finding 5)
+        self.assertEqual((va["own solver"], fs["own solver"]), (0, 0))
         rows = {r[0].strip("`*"): r[1:] for r in table_rows(section(readme(), "The number"))}
         names = {"diff": "compare with the solver's own output (diff)",
                  "no proof": "check the schedule itself, without a proof",
+                 "own solver": "recompute the length with your own second solver",
                  "dagproof": "dagproof check"}
         for m, label in names.items():
             with self.subTest(method=m):

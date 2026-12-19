@@ -17,7 +17,8 @@ takes about a second (a per-line Python loop took 28 s).
 import re
 from collections import Counter
 
-from .errors import PlanError
+from .errors import (CLAUSE_WORDS, KEYWORDS, PlanError, did_you_mean, non_ascii_note,
+                     space_in_name_hint)
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_LINE_CHARS = 4096
@@ -180,7 +181,7 @@ def parse_name(word, col):
     if len(word) > MAX_NAME_CHARS:
         raise PlanError("E111", 0, col, "longer than %d characters" % MAX_NAME_CHARS)
     if NAME_RE.fullmatch(word) is None:
-        raise PlanError("E111", 0, col, repr(word))
+        raise PlanError("E111", 0, col, repr(word) + non_ascii_note(word, col))
     return word
 
 
@@ -269,7 +270,8 @@ def _parse_line(text, lineno):
             raise PlanError("E114", lineno, k + 1, "extra token")
         return Deadline(lineno, i + 1, value)
     if keyword != "task":
-        raise PlanError("E110", lineno, i + 1, repr(keyword))
+        raise PlanError("E110", lineno, i + 1, repr(keyword) + non_ascii_note(keyword, i + 1)
+                        + did_you_mean(keyword, KEYWORDS, fold=True))
 
     # task <name>
     k = _skip_sep(text, j)
@@ -283,7 +285,12 @@ def _parse_line(text, lineno):
     if k == n:
         raise missing(j, "duration")
     word, j = _word(text, k)
-    duration = parse_duration(word, k + 1)
+    try:
+        duration = parse_duration(word, k + 1)
+    except PlanError as err:
+        if err.code == "E112":    # `task deploy prod 2d`: a name with a space
+            err.hint = space_in_name_hint([name, word] + text[j:].split())
+        raise
 
     deps = []
     by = None
@@ -299,7 +306,8 @@ def _parse_line(text, lineno):
                 word, j = _word(text, k)
         if k < n:
             if word != "by":
-                raise PlanError("E114", lineno, k + 1, "extra token " + repr(word))
+                raise PlanError("E114", lineno, k + 1, "extra token " + repr(word)
+                                + did_you_mean(word, CLAUSE_WORDS, fold=True))
             m = _skip_sep(text, j)
             if m == n:
                 raise missing(j, "duration after 'by'")

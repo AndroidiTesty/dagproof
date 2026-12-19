@@ -12,6 +12,11 @@ no deadline):
     no proof    check the schedule itself: every task once, end = start +
                 duration, no task before its dependencies, makespan = the
                 last end; nothing about whether it is the shortest
+    own solver  recompute the shortest length with a second solver you
+                trust (here shortest_length(): longest path in definition
+                order) and accept a consistent schedule only if its makespan
+                is that length; needs that second solver, and on a mistake it
+                says only "different length", not where
     dagproof    `python -m dagproof check <plan> <answer>`, exit 0 = accept
 
 Two kinds of answer, made from the solver's answer for each plan:
@@ -45,7 +50,7 @@ if ROOT not in sys.path:
 from dagproof.__main__ import main  # noqa: E402
 
 SEED, PLANS = 4207, 150
-METHODS = ("diff", "no proof", "dagproof")
+METHODS = ("diff", "no proof", "own solver", "dagproof")
 KINDS = ("valid alternative", "false shortest")
 
 
@@ -78,6 +83,21 @@ def no_proof_ok(tasks, ans):
         if a < 0 or b - a != dur or any(a < s[d][1] for d in deps):
             return False
     return ans["makespan"] == max([b for _, b in s.values()] or [0])
+
+
+def shortest_length(tasks):
+    """Our own solver for the own-solver method: the longest dependency chain.
+    plan_text() makes every task depend only on tasks defined before it, so
+    one pass in definition order is a topological order."""
+    end = {}
+    for name, (dur, deps) in tasks.items():
+        end[name] = max([end[d] for d in deps] or [0]) + dur
+    return max(end.values() or [0])
+
+
+def own_solver_ok(tasks, ans):
+    """A consistent schedule whose makespan is the shortest our solver finds."""
+    return no_proof_ok(tasks, ans) and ans["makespan"] == shortest_length(tasks)
 
 
 def dagproof_ok(plan_path, ans, tmp):
@@ -126,6 +146,7 @@ def measure(seed=SEED, plans=PLANS):
             tasks = parse(text)
             for kind, ans in cases(rng, sol, tasks):
                 accepted = {"diff": ans == sol, "no proof": no_proof_ok(tasks, ans),
+                            "own solver": own_solver_ok(tasks, ans),
                             "dagproof": dagproof_ok(plan_path, ans, tmp)}
                 r = res[kind]
                 r["cases"] += 1

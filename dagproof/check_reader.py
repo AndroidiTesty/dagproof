@@ -32,8 +32,10 @@ on integration, see tests/heldout/PROVENANCE.md, "Checker aligned with SPEC 1.5"
   non-blank character before the comment / line end.
 """
 
+import difflib
 import os
 import re
+import unicodedata
 
 # The same limits as the solver's (reader.py, model.py), written again on
 # purpose: this reader is built from SPEC.md alone and imports nothing from
@@ -69,17 +71,55 @@ HINTS = {
 }
 
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*\Z")
+
+# Extra words in a message (v1.3), the same as dagproof/errors.py writes
+# (did_you_mean, non_ascii_note, space_in_name_hint), written again here for
+# the same reason as HINTS; tests/test_hints.py compares the output of both.
+_KEYWORDS = ("task", "deadline")
+_CLAUSE_WORDS = ("after", "by")
+
+
+def _suggest(word, candidates, fold=False):
+    if len(candidates) > 10_000 or len(word) > 64:
+        return ""
+    near = difflib.get_close_matches(word.lower() if fold else word, candidates, n=1, cutoff=0.75)
+    return f" (did you mean {near[0]!r}?)" if near and near[0] != word else ""
+
+
+def _foreign(word, col):
+    for i, ch in enumerate(word):
+        if ord(ch) > 127:
+            name = unicodedata.name(ch, "")
+            return f" (U+{ord(ch):04X}{' ' + name if name else ''} at column {col + i})"
+    return ""
+
+
+def _spaced_name(words):
+    """Hint for E112 on `task deploy prod 2d`; words: name, bad duration, rest."""
+    def is_name(w):
+        return _NAME_RE.match(w) is not None and w not in _CLAUSE_WORDS
+    if len(words) < 3 or not is_name(words[1]):
+        return None
+    for k in range(2, len(words)):
+        if re.fullmatch(r"[0-9]+d", words[k]):
+            joined = "_".join(words[:k])
+            ex = joined if len(joined) <= 64 else "deploy_prod"
+            return f"a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. {ex} {words[k]}"
+        if not is_name(words[k]):
+            return None
+    return None
 _DUR_RE = re.compile(r"(0|[1-9][0-9]*)d\Z")
 _BOM = b"\xef\xbb\xbf"
 
 
 class PlanError(Exception):
-    def __init__(self, code, line, col, message):
+    def __init__(self, code, line, col, message, hint=None):
         super().__init__(f"{line}:{col}: {code} {message}")
         self.code = code
         self.line = line
         self.col = col
         self.message = message
+        self.hint = hint     # replaces HINTS[code] when the line shows a better one
 
 
 def _byte_level(raw, lineno, final_no_lf):
@@ -150,7 +190,7 @@ def _duration(tok, end_col):
         raise PlanError("E114", 0, end_col, "missing duration")
     val, col = tok
     if not _DUR_RE.match(val):
-        raise PlanError("E112", 0, col, f"invalid duration {val!r}")
+        raise PlanError("E112", 0, col, f"invalid duration: {val!r}")
     if len(val) > 11 or int(val[:-1]) > MAX_DUR:
         raise PlanError("E113", 0, col, "duration larger than 1 000 000 000")
     return int(val[:-1])
@@ -161,7 +201,7 @@ def _name(tok, end_col, what):
         raise PlanError("E114", 0, end_col, f"missing {what}")
     val, col = tok
     if len(val) > 64 or not _NAME_RE.match(val):
-        raise PlanError("E111", 0, col, f"invalid name {val!r}")
+        raise PlanError("E111", 0, col, f"invalid name: {val!r}{_foreign(val, col)}")
     return val, col
 
 
@@ -207,9 +247,15 @@ class _Reader:
             self.deadline = d
             return
         if kw != "task":
-            raise PlanError("E110", lineno, kwcol, "unknown statement")
+            raise PlanError("E110", lineno, kwcol, f"unknown statement: {kw!r}{_foreign(kw, kwcol)}"
+                            f"{_suggest(kw, _KEYWORDS, fold=True)}")
         name, ncol = _name(nxt(1), end_col, "task name")
-        dur = _duration(nxt(2), end_col)
+        try:
+            dur = _duration(nxt(2), end_col)
+        except PlanError as e:
+            if e.code == "E112":    # `task deploy prod 2d`: a name with a space
+                e.hint = _spaced_name([w for w, _ in toks[1:]])
+            raise
         k = 3
         deps = []
         depcols = []
@@ -241,7 +287,8 @@ class _Reader:
         if t is not None:
             if t[0] == "after" and by is not None:
                 raise PlanError("E114", lineno, t[1], "'by' before 'after'")
-            raise PlanError("E114", lineno, t[1], "extra token")
+            raise PlanError("E114", lineno, t[1], f"extra token {t[0]!r}"
+                            f"{_suggest(t[0], _CLAUSE_WORDS, fold=True) if by is None else ''}")
         # counts (E105/E106 are whole-file errors, reported after all line errors)
         self.ntasks += 1
         self.ndeps += len(deps)
@@ -279,7 +326,10 @@ class _Reader:
         if self.undefined_first:
             name, (ln, col) = min(self.undefined_first.items(), key=lambda kv: kv[1])
             if err is None or (ln, col) < (err.line, err.col):
-                err = PlanError("E203", ln, col, f"after names undefined task {name!r}")
+                near = next((n for n in self.tasks if n.lower() == name.lower()), None)
+                tip = f" (did you mean {near!r}?)" if near else _suggest(name, list(self.tasks))
+                err = PlanError("E203", ln, col, f"the after list names a task that is never defined: "
+                                                 f"{name!r}{tip}")
         if err is not None:
             raise err
         return self.tasks, self.deadline

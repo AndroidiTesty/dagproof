@@ -6,6 +6,8 @@ dagproof schedules a plan of tasks with dependencies and deadlines, and checks a
 
 **Discipline: Precision** (Code Olympics, Winter 2026). Python 3.10+, standard library only, nothing to install.
 
+**In CI it is a gate:** [`examples/ci/plan-gate.yml`](examples/ci/plan-gate.yml) turns a pull request red when a plan stops working, and says how many days late it is and the smallest date move that fixes it (`over` and `fix`). dagproof's own CI runs it unchanged.
+
 ## A forged schedule, caught
 
 Someone (say, an AI assistant asked to plan the release) claims that the release in [`examples/release.plan`](examples/release.plan) fits into 18 days. Their answer is [`examples/release.18days.json`](examples/release.18days.json). The shortest possible schedule takes 19 days, so the claim is false, and `check` says exactly where:
@@ -26,15 +28,16 @@ Every answer dagproof gives carries a proof: a schedule comes with a critical pa
 
 ## The number
 
-How would you check a schedule without dagproof? Two usual ways, on 150 random plans, against `check`:
+How would you check a schedule without dagproof? Three usual ways, on 150 random plans, against `check`:
 
 | How the schedule is checked | Valid alternative schedules rejected | False "this is the shortest" claims accepted |
 |---|---|---|
 | compare with the solver's own output (diff) | 147 of 147 | 0 of 150 |
 | check the schedule itself, without a proof | 0 of 147 | 150 of 150 |
+| recompute the length with your own second solver | 0 of 147 | 0 of 150 |
 | `dagproof check` | **0 of 147** | **0 of 150** |
 
-A diff rejects every correct schedule that is not the solver's; checking dependencies, durations and the end date accepts every schedule that is longer than it needs to be but claims to be the shortest. `check` makes neither mistake. The alternatives and the false claims are constructed from the solver's answers (one task moved within its slack; the whole schedule moved 1 to 5 days later with the old critical path), not collected from real use. Reproduce it in a few seconds, fixed seed:
+A diff rejects every correct schedule that is not the solver's; checking dependencies, durations and the end date accepts every schedule that is longer than it needs to be but claims to be the shortest. A second solver catches both too, but you need one you trust, and it says only that the length differs. `check` needs no solver: it verifies the proof in one pass and says where and why (C117 above). The alternatives and the false claims are constructed from the solver's answers (one task moved within its slack; the whole schedule moved 1 to 5 days later with the old critical path), not collected from real use. Reproduce it in a few seconds, fixed seed:
 
 ```
 python tools/proof_baseline.py
@@ -49,7 +52,7 @@ python -m dagproof examples/release.plan     # exit 0
 python -m unittest                           # 9 to 36 s in CI
 ```
 
-`python -m dagproof examples/release.plan` prints the schedule as JSON: `[start, end]` per task, the makespan (19 days) and the critical path. Slow tests (huge plans, regenerated held-out files) are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs them too. Test counts and times (CI runs and one machine, with sources): [docs/EVIDENCE.md, Numbers](docs/EVIDENCE.md#numbers).
+`python -m dagproof examples/release.plan` prints the schedule as JSON: `[start, end]` per task, the makespan (19 days) and the critical path. Slow tests (huge plans, regenerated held-out files) run only with `DAGPROOF_SLOW=1`. Test counts and times, with sources: [docs/EVIDENCE.md, Numbers](docs/EVIDENCE.md#numbers).
 
 ## Try to break it
 
@@ -67,13 +70,15 @@ python -m dagproof examples/late.plan                        # exit 1
 python -m dagproof examples/loop.plan                        # exit 1
 python -m dagproof examples/typo.plan                        # exit 2
 examples/typo.plan:5:20: E203
+'biuld' (did you mean 'build'?)
 python -m dagproof tests/hostile/homoglyph_keyword.plan      # exit 2
+'tаsk' (U+0430 CYRILLIC SMALL LETTER A at column 2)
 python -m dagproof tests/hostile/nul_byte.plan               # exit 2
 python -m dagproof check examples/release.plan examples/loop.plan    # exit 3
 python -m dagproof no_such.plan                              # exit 3
 ```
 
-`late.plan` misses its 18-day deadline by a 19-day chain, and says by how much (`over`) and the smallest date move that fixes it (`fix`); `loop.plan` has a cycle; `typo.plan` depends on `biuld`, which is never defined; the `task` keyword in `homoglyph_keyword.plan` has a Cyrillic `а`; `nul_byte.plan` has a NUL byte. The program never prints a Python traceback; an unexpected internal failure is `E900`, exit 2.
+`late.plan` misses its 18-day deadline by a day (`over`), and moving it to day 19 fixes that (`fix`); `loop.plan` has a cycle; `nul_byte.plan` has a NUL byte. The program never prints a Python traceback; an unexpected internal failure is `E900`, exit 2.
 
 Bad input the brief names, and what happens (all exit 2, codes in [SPEC.md](SPEC.md) 3):
 
@@ -82,7 +87,7 @@ Bad input the brief names, and what happens (all exit 2, codes in [SPEC.md](SPEC
 - **huge**: over 16 MiB (refused before reading), a line over 4096 characters, over 200 000 tasks or 1 000 000 dependencies, a duration over 10^9 days.
 - **ambiguous**: a task defined twice, a dependency listed twice, a name never defined (also when it differs only in case or `-`/`_`), two names that differ only in case, two `deadline` lines.
 
-Where the code alone does not say how to fix the line, the message ends with the right form: `2h` gives `E112 invalid duration: '2h'; durations are whole days, e.g. 2d (...)`, a name with a space lists the allowed characters.
+Where the code alone does not say how to fix the line, the message ends with the right form: `2h` gives `E112 invalid duration: '2h'; durations are whole days, e.g. 2d (...)`; `task deploy prod 2d` gives `... 'prod'; a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. deploy_prod 2d`.
 
 Only the first error is reported; which one is first is fixed by the SPEC, so two correct implementations give the same code at the same line and column.
 
@@ -115,10 +120,7 @@ python tools/build_pyz.py                                   # writes dist/dagpro
 python dist/dagproof.pyz examples/release.plan              # same answer as python -m dagproof
 ```
 
-One file, made with the standard `zipapp` module; `check` in it still runs with every solver module blocked (`tests/test_build.py`). Every tag `v*` builds the same file in CI after the full test suite and attaches it, together with `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`; in PowerShell, `(Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq (Get-Content SHA256SUMS).Split()[0]` prints `True`), to the [GitHub Release](https://github.com/AndroidiTesty/dagproof/releases/latest). Only the publishing job can write to the repository, and every action is pinned to a commit SHA.
-
-Use it as a CI gate: [`examples/ci/plan-gate.yml`](examples/ci/plan-gate.yml) turns a pull request red when a plan stops working, and says `over` and `fix`.
-
+One file (standard `zipapp`); `check` in it still runs with every solver module blocked (`tests/test_build.py`). Every tag `v*` builds the same file in CI after the full test suite and attaches it, together with `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`; in PowerShell, `(Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq (Get-Content SHA256SUMS).Split()[0]` prints `True`), to the [GitHub Release](https://github.com/AndroidiTesty/dagproof/releases/latest). Only the publishing job can write to the repository, and every action is pinned to a commit SHA.
 ## Decisions
 
 - **Standard library only**, so a clone and one command are enough.
@@ -133,7 +135,7 @@ dagproof was built during the competition window by Night Shift, a team of AI ag
 
 ## Evidence
 
-[docs/EVIDENCE.md](docs/EVIDENCE.md) has every claim of this README with the tests that prove it, the held-out test rounds (sealed before the first run, passed on the first run), the outside test runs, the comparison with Python's `graphlib`, coverage and timings. `tests/test_readme_claims.py` runs every `python -m dagproof` command in this README and in EVIDENCE.md that is marked `# exit N`, checks the exit code and the output lines printed under it, and recomputes the table above.
+[docs/EVIDENCE.md](docs/EVIDENCE.md) has every claim of this README with the tests that prove it, the sealed held-out rounds, the outside test runs, the `graphlib` comparison, coverage and timings. `tests/test_readme_claims.py` runs every command here marked `# exit N`, compares the output shown under it, and recomputes the table above.
 
 ## License
 

@@ -5,7 +5,7 @@ the whole-file errors E105, E106 and E120 (all at 0:0), then the ambiguity
 checks E201-E205, of which the one at the earliest (line, column) wins.
 """
 
-from .errors import PlanError
+from .errors import PlanError, did_you_mean
 from .reader import Deadline, over_limit_error, statements
 
 MAX_TASKS = 200_000
@@ -91,15 +91,20 @@ def build(stmts):
                 errors.append(PlanError("E202", t.line, col, repr(dep)))
             seen.add(dep)
             if dep not in first_def:
-                hint = ""
-                near = first_fold.get(dep.lower())
-                if near is not None:
-                    hint = " (did you mean %r?)" % near.name
-                errors.append(PlanError("E203", t.line, col, repr(dep) + hint))
+                errors.append(PlanError("E203", t.line, col, dep))
     for d in deadlines[1:]:
         errors.append(PlanError("E205", d.line, 1, "first on line %d" % deadlines[0].line))
     if errors:
-        raise min(errors, key=PlanError.key)
+        err = min(errors, key=PlanError.key)
+        if err.code == "E203":
+            # the suggestion is worked out for the reported error only: a plan
+            # with a million undefined names must not run difflib a million times
+            dep = err.detail
+            near = first_fold.get(dep.lower())
+            hint = " (did you mean %r?)" % near.name if near is not None else \
+                did_you_mean(dep, list(first_def))
+            err = PlanError("E203", err.line, err.col, repr(dep) + hint)
+        raise err
 
     names = [t.name for t in tasks]
     index = {name: i for i, name in enumerate(names)}

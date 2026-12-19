@@ -62,7 +62,10 @@ Failure codes (one per distinct condition):
   C156 the plan is still infeasible with the dates in "fix"
   C157 "fix" is not the smallest: a date that need not move, or moved
        further than needed
-  C158 "over" or "fix" is present but the plan has a cycle (no date fixes it)
+  C158 "over" or "fix" is present but the plan has a cycle (no date fixes it),
+       also in a cycle answer (v1.3)
+ feasible, "over" or "fix" (v1.3)
+  C159 "over" or "fix" is present in a feasible answer (nothing is late)
 
 Decisions where SPEC section 5 leaves room:
 - The feasible schedule is not required to be the earliest-start one (section 5
@@ -307,16 +310,25 @@ def check(plan, answer):
     status = answer.get("status")
     if status == "feasible":
         _check_feasible(tasks, deadline, answer)
+        _no_over_or_fix(answer, "C159", "a feasible answer is not late, so it has no 'over' or 'fix'")
     elif status == "infeasible":
         reason = answer.get("reason")
         if reason == "cycle":
             _check_cycle(tasks, answer)
+            _no_over_or_fix(answer, "C158", "a cycle answer has no 'over' or 'fix'; no change of dates fixes a cycle")
         elif reason == "deadline":
             _check_deadline(tasks, deadline, answer)
         else:
             _fail("C130", "'reason' must be 'cycle' or 'deadline'")
     else:
         _fail("C103", "'status' must be 'feasible' or 'infeasible'")
+
+
+def _no_over_or_fix(ans, code, message):
+    """SPEC 4.2 (v1.3): "over" and "fix" belong to a deadline answer only; since
+    v1.2 they are known keys, so they are not ignored like unknown ones."""
+    if "over" in ans or "fix" in ans:
+        _fail(code, message)
 
 
 def _check_feasible(tasks, deadline, ans):
@@ -632,7 +644,7 @@ def cli(plan_path, ans_path, stdin, stderr, stdout=None):
             else:
                 plan = _plan.parse_stream(plan_fp)
         except _plan.PlanError as e:
-            hint = _plan.HINTS.get(e.code)
+            hint = e.hint if e.hint is not None else _plan.HINTS.get(e.code)
             text = e.message if hint is None else f"{e.message}; {hint}"
             _err(stderr, f"{plan_path}:{e.line}:{e.col}: {e.code} {text}")
             return 2

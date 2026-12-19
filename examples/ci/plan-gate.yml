@@ -3,7 +3,8 @@
 # Copy this file to .github/workflows/plan-gate.yml in your repository and set
 # PLANS to your plan files. On every pull request that touches them it
 # downloads dagproof.pyz from a dagproof release, verifies it against the
-# release's SHA256SUMS, solves every plan, checks each answer with dagproof's
+# SHA-256 written in this file (DAGPROOF_SHA256, so a replaced release file
+# fails the gate) and against the release's SHA256SUMS, solves every plan, checks each answer with dagproof's
 # independent checker, and fails when a plan has no schedule: a cycle, or a
 # deadline it cannot meet. A late plan says by how many days and which dates
 # are the smallest move that fixes it, for example:
@@ -29,6 +30,10 @@ jobs:
     timeout-minutes: 10
     env:
       DAGPROOF_VERSION: v1.2          # a release with "over" and "fix"
+      # SHA-256 of dagproof.pyz of DAGPROOF_VERSION, pinned here like the actions
+      # below. For another version take it from that release's SHA256SUMS, or:
+      #   curl -fsSL https://github.com/AndroidiTesty/dagproof/releases/download/<version>/dagproof.pyz | sha256sum
+      DAGPROOF_SHA256: adde2c3efa3c787e088d41f8c9f0150189be9275a4228a662b9eb21f07d5b2de
       DAGPROOF: python dagproof.pyz   # how the gate runs dagproof
       PLANS: plans/*.plan             # the plans to gate (a shell glob)
     steps:
@@ -43,6 +48,7 @@ jobs:
         run: |
           base="https://github.com/AndroidiTesty/dagproof/releases/download/$DAGPROOF_VERSION"
           curl -fsSL -O "$base/dagproof.pyz" -O "$base/SHA256SUMS"
+          echo "$DAGPROOF_SHA256  dagproof.pyz" | sha256sum -c -
           sha256sum -c SHA256SUMS
       - name: plan gate
         shell: bash
@@ -51,23 +57,28 @@ jobs:
           set +e
           status=0
           answer="$(mktemp)"
+          # a file name in a workflow command: escape % CR LF, and : , in a property
+          esc() { s=${1//%/%25}; s=${s//$'\r'/%0D}; s=${s//$'\n'/%0A}; s=${s//:/%3A}; printf '%s' "${s//,/%2C}"; }
           for plan in $PLANS; do
+            file="$(esc "$plan")"
             $DAGPROOF solve "$plan" -o "$answer"
             solved=$?
             if [ "$solved" -ge 2 ]; then
-              echo "::error file=$plan::dagproof cannot read this plan (exit $solved, error above)"
+              echo "::error file=$file::dagproof cannot read this plan (exit $solved, error above)"
               status=1
               continue
             fi
-            if ! $DAGPROOF check "$plan" "$answer"; then
-              echo "::error file=$plan::check rejected dagproof's own answer for this plan"
+            # check's OK line is not shown (the gate prints one result per plan);
+            # its error goes to standard error and stays in the log
+            if ! $DAGPROOF check "$plan" "$answer" > /dev/null; then
+              echo "::error file=$file::check rejected dagproof's own answer for this plan"
               status=1
               continue
             fi
             if [ "$solved" -eq 1 ]; then
-              python - "$plan" "$answer" <<'EOF'
+              python - "$file" "$answer" <<'EOF'
           import json, sys
-          plan = sys.argv[1]
+          plan = sys.argv[1]   # already escaped
           with open(sys.argv[2], encoding="utf-8") as f:
               a = json.load(f)
           if a["reason"] == "cycle":
@@ -81,6 +92,7 @@ jobs:
               moves += ["the 'by' of '%s' to day %d" % kv for kv in fix.get("by", {}).items()]
               if moves:
                   msg += "; smallest fix: move " + ", ".join(moves)
+          msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print("::error file=%s::%s" % (plan, msg))
           EOF
               status=1

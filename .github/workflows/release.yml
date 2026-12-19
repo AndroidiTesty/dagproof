@@ -74,8 +74,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sha="$(cut -d' ' -f1 dist/SHA256SUMS)"
+          notes="One-file build of dagproof at $GITHUB_REF_NAME ($GITHUB_SHA), made by tools/build_pyz.py in this workflow after the full test suite passed. Run: python dagproof.pyz <plan>. Python 3.10+, standard library only.
+
+          Verify the download: sha256sum -c SHA256SUMS; in PowerShell, (Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq (Get-Content SHA256SUMS).Split()[0] prints True. SHA-256 of dagproof.pyz: $sha
+
+          Use it as a CI gate: copy examples/ci/plan-gate.yml and set DAGPROOF_VERSION: $GITHUB_REF_NAME and DAGPROOF_SHA256: $sha; a pull request that makes a plan late or cyclic turns red with over and fix. See README.md and SPEC.md."
           gh release create "$GITHUB_REF_NAME" dist/dagproof.pyz dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "dagproof $GITHUB_REF_NAME" \
-            --notes "One-file build of dagproof at $GITHUB_REF_NAME ($GITHUB_SHA), made by tools/build_pyz.py in this workflow after the full test suite passed. Run: python dagproof.pyz <plan>. Python 3.10+, standard library only. Verify the download: sha256sum -c SHA256SUMS. See README.md and SPEC.md."
+            --notes "$notes"

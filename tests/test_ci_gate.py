@@ -67,6 +67,27 @@ class Gate(unittest.TestCase):
         self.assertIn("cannot read this plan (exit 2", out)
         self.assertNotIn("Traceback", out)
 
+    # v1.3 (first floor k2, finding 3; second floor k2, 3): check's own OK line
+    # is not in the log, so a failing plan never shows "OK" above its error
+    def test_one_result_per_plan_and_no_ok_above_an_error(self):
+        code, out = self.gate("examples/release.plan", "examples/late.plan", "examples/loop.plan")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("OK: the answer is valid", out)
+        self.assertEqual(out.count("OK"), 1, out)
+        self.assertEqual(out.count("::error"), 2, out)
+
+    def test_file_names_are_escaped_in_workflow_commands(self):
+        # GitHub workflow commands: % CR LF in data, also : and , in a property
+        script = gate_example.gate_script()
+        esc = next(l for l in script.splitlines() if l.startswith("esc()"))
+        import subprocess
+        env = dict(os.environ, NAME="a%b\r\nc:d,e.plan")    # env, not argv: Windows argv
+        p = subprocess.run([BASH, "-c", esc + "\nesc \"$NAME\""], env=env,
+                           capture_output=True, timeout=60)
+        self.assertEqual(p.stdout.decode(), "a%25b%0D%0Ac%3Ad%2Ce.plan")
+        self.assertIn('file=$file::', script)
+        self.assertNotIn('file=$plan::', script)
+
 
 class Example(unittest.TestCase):
     def test_the_repository_ci_runs_this_gate(self):
@@ -86,6 +107,19 @@ class Example(unittest.TestCase):
         self.assertRegex(text, r"(?m)^permissions:\n  contents: read$")
         self.assertIn("persist-credentials: false", text)
         self.assertTrue(re.search(r"(?m)^\s*DAGPROOF_VERSION: v\d", text))
+        # the downloaded file is checked against a hash written in the workflow,
+        # not only against SHA256SUMS from the same release
+        self.assertTrue(re.search(r"(?m)^\s*DAGPROOF_SHA256: [0-9a-f]{64}$", text))
+        self.assertIn('echo "$DAGPROOF_SHA256  dagproof.pyz" | sha256sum -c -', download)
+
+    def test_release_notes_say_how_to_verify_and_the_gate(self):
+        # second floor k2, 5: a judge who opens only the Release page
+        with open(os.path.join(ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("(Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq "
+                      "(Get-Content SHA256SUMS).Split()[0]", text)
+        self.assertIn("examples/ci/plan-gate.yml", text)
+        self.assertIn("DAGPROOF_SHA256: $sha", text)
 
     def test_readme_links_the_example(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:

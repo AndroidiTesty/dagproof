@@ -1,6 +1,6 @@
 """SPEC 4.2 and 5 (v1.2): a deadline answer says how late the plan is
 (`over`) and the smallest change of dates that fixes it (`fix`); `check`
-recomputes both from the plan and rejects forgeries with C152-C158.
+recomputes both from the plan and rejects forgeries with C152-C159.
 
 Expected values are worked out by hand in the comments. The random test
 does not trust either side: it applies `fix` to the plan text and asks the
@@ -227,6 +227,51 @@ class Check(unittest.TestCase):
         for extra in [{"over": 2}, {"fix": {"by": {"x": 5}}}]:
             with self.subTest(extra=extra):
                 self.bad(dict(base, **extra), "C158", text)
+
+    # v1.3 (first floor k2, finding 2): over and fix are known keys, so they are
+    # not ignored outside a deadline answer; forgeries a judge would try
+    def test_over_or_fix_in_a_cycle_answer(self):
+        text = "task code 1d after review\ntask review 1d after code\n"
+        base = {"dagproof": 1, "status": "infeasible", "reason": "cycle", "cycle": ["code", "review"]}
+        self.ok(base, text)
+        for extra in [{"over": 3, "fix": {"deadline": 99}}, {"over": 3}, {"fix": {}},
+                      {"fix": {"deadline": 99}}, {"over": "x"}]:
+            with self.subTest(extra=extra):
+                self.bad(dict(base, **extra), "C158", text)
+
+    def test_over_or_fix_in_a_feasible_answer(self):
+        text = "deadline 30d\ntask a 5d\ntask b 7d after a\n"
+        base = {"dagproof": 1, "status": "feasible", "makespan": 12,
+                "schedule": {"a": [0, 5], "b": [5, 12]}, "critical_path": ["a", "b"]}
+        self.ok(base, text)
+        for extra in [{"over": 5, "fix": {"deadline": 1}}, {"over": 0}, {"fix": {}},
+                      {"fix": {"by": {"b": 12}}}, {"over": None}]:
+            with self.subTest(extra=extra):
+                self.bad(dict(base, **extra), "C159", text)
+
+    def test_forged_fix_on_the_examples_via_cli(self):
+        # the two forgeries from the first-floor review, on the shipped examples
+        import io
+        import os
+        import tempfile
+        from dagproof.__main__ import main
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "examples", "release.ok.json"), encoding="utf-8") as f:
+            feasible = json.load(f)
+        cases = [("loop.plan", {"dagproof": 1, "status": "infeasible", "reason": "cycle",
+                                "cycle": ["code", "fix", "review"], "over": 3,
+                                "fix": {"deadline": 99}}, b"C158 "),
+                 ("release.plan", dict(feasible, over=5, fix={"deadline": 1}), b"C159 ")]
+        for name, answer, code in cases:
+            with self.subTest(plan=name), tempfile.TemporaryDirectory() as d:
+                a = os.path.join(d, "a.json")
+                with open(a, "w", encoding="utf-8") as f:
+                    json.dump(answer, f)
+                err = io.BytesIO()
+                rc = main(["check", os.path.join(root, "examples", name), a],
+                          io.BytesIO(), io.BytesIO(), err)
+                self.assertEqual(rc, 1, err.getvalue())
+                self.assertTrue(err.getvalue().startswith(code), err.getvalue())
 
     def test_cli_prints_the_code(self):
         import io

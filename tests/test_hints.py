@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 from dagproof import check_reader, errors
-from tests.helpers import run, solve_bytes
+from tests.helpers import ROOT, run, solve_bytes
 
 # One plan per hinted code, with the position SPEC 1.5 gives it.
 CASES = {
@@ -83,7 +83,82 @@ class Hints(unittest.TestCase):
         r = solve_bytes(b'task "deploy prod" 2d\n')
         self.assertEqual((r.code, r.error), (2, ("E111", 1, 6)))
         self.assertIn("""E111 invalid name: '"deploy'; names use only A-Z a-z 0-9 _ -""", r.err)
+        self.assertIn("""E111 invalid name: '"deploy'; names use""", check_bytes(b'task "deploy prod" 2d\n').err)
         self.assertIn("e.g. deploy_prod", r.err)
+
+    # v1.3 (first floor k2, findings 1, 6, 7; second floor k2, 1): the hint on
+    # the input a person or a model really writes, unquoted, and the same
+    # message from solve and check; code, line and column as before
+    def same_line(self, data, code, line, col):
+        firsts = []
+        for name, r in (("solve", solve_bytes(data)), ("check", check_bytes(data))):
+            self.assertEqual((r.code, r.error), (2, (code, line, col)), "%s: %s" % (name, r.err))
+            self.assertNotIn("Traceback", r.err)
+            firsts.append(r.err.splitlines()[0])
+        self.assertEqual(firsts[0], firsts[1])
+        return firsts[0]
+
+    def test_e112_name_with_a_space_unquoted_says_name(self):
+        first = self.same_line(b"task deploy prod 2d\n", "E112", 1, 13)
+        self.assertTrue(first.endswith(": E112 invalid duration: 'prod'; a name cannot contain "
+                                       "spaces: names use only A-Z a-z 0-9 _ -, e.g. deploy_prod 2d"),
+                        first)
+
+    def test_e112_name_with_spaces_and_an_after_list(self):
+        first = self.same_line(b"task build 1d\ntask Deploy to prod 1d after build\n",
+                               "E112", 2, 13)
+        self.assertIn("a name cannot contain spaces", first)
+        self.assertIn("e.g. Deploy_to_prod 1d", first)
+
+    def test_e112_without_a_duration_after_it_keeps_the_days_hint(self):
+        for data in (b"task a 2h\n", b"task a prod\n", b"task a prod after b\n",
+                     b"task a b c\n", b"task a after 2d\n"):
+            with self.subTest(data=data):
+                first = self.same_line(data, "E112", 1, 8)
+                self.assertTrue(first.endswith("; " + errors.HINTS["E112"]), first)
+
+    def test_e110_homoglyph_names_the_foreign_character(self):
+        with open(os.path.join(ROOT, "tests", "hostile", "homoglyph_keyword.plan"), "rb") as f:
+            data = f.read()
+        first = self.same_line(data, "E110", 1, 1)
+        self.assertIn("'t\u0430sk' (U+0430 CYRILLIC SMALL LETTER A at column 2)", first)
+        self.assertIn("(did you mean 'task'?)", first)
+
+    def test_e111_homoglyph_in_a_name(self):
+        first = self.same_line("task b\u0443ild 1d\n".encode("utf-8"), "E111", 1, 6)
+        self.assertIn("(U+0443 CYRILLIC SMALL LETTER U at column 7)", first)
+
+    def test_ascii_words_get_no_character_note(self):
+        first = self.same_line(b"tsak a 1d\n", "E110", 1, 1)
+        self.assertNotIn("U+", first)
+        self.assertIn("(did you mean 'task'?)", first)
+
+    def test_e203_typo_suggests_the_defined_name(self):
+        with open(os.path.join(ROOT, "examples", "typo.plan"), "rb") as f:
+            data = f.read()
+        first = self.same_line(data, "E203", 5, 20)
+        self.assertIn("never defined: 'biuld' (did you mean 'build'?); ", first)
+
+    def test_e203_case_suggestion_and_no_suggestion(self):
+        first = self.same_line(b"task build 1d\ntask t 1d after Build\n", "E203", 2, 17)
+        self.assertIn("(did you mean 'build'?)", first)
+        first = self.same_line(b"task build 1d\ntask t 1d after zzz\n", "E203", 2, 17)
+        self.assertNotIn("did you mean", first)
+
+    def test_e203_no_difflib_over_a_huge_plan(self):
+        # over errors.MAX_SUGGEST_NAMES defined names the suggestion is skipped
+        n = errors.MAX_SUGGEST_NAMES + 1
+        data = b"".join(b"task t%d 1d\n" % i for i in range(n)) + b"task x 1d after t0x\n"
+        first = self.same_line(data, "E203", n + 1, 17)
+        self.assertNotIn("did you mean", first)
+
+    def test_e114_keyword_typo_suggests_after(self):
+        for data, col in ((b"task b 1d\ntask a 1d afer b\n", 11),
+                          (b"task b 1d\ntask a 1d AFTER b\n", 11)):
+            with self.subTest(data=data):
+                for r in (solve_bytes(data), check_bytes(data)):
+                    self.assertEqual(r.error, ("E114", 2, col))
+                    self.assertIn("(did you mean 'after'?)", r.err)
 
     def test_limit_codes_have_no_hint(self):
         for code, data in NO_HINT.items():

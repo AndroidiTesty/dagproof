@@ -6,6 +6,10 @@ concerns the whole file). Tests rely on code, line and column, never on the
 message text.
 """
 
+import difflib
+import re
+import unicodedata
+
 CODES = {
     # 3.1 broken file
     "E100": "not valid UTF-8",
@@ -25,7 +29,7 @@ CODES = {
     # 3.2 ambiguous or inconsistent plan
     "E201": "task defined twice",
     "E202": "dependency listed twice in one after list",
-    "E203": "after names a task that is never defined",
+    "E203": "the after list names a task that is never defined",
     "E204": "task names differ only in letter case",
     "E205": "more than one deadline line",
     # section 2
@@ -56,6 +60,58 @@ HINTS = {
     "E205": "keep one deadline line",
 }
 
+# Extra words in a message (v1.3). They only add to the message text; code,
+# line and column never change (SPEC 3). The checker's reader has its own
+# copy of each (check_reader.py), and tests/test_hints.py checks that solve
+# and check print the same words.
+KEYWORDS = ("task", "deadline")
+CLAUSE_WORDS = ("after", "by")
+MAX_SUGGEST_NAMES = 10_000    # difflib over more names than this is skipped
+
+
+def did_you_mean(word, candidates, fold=False):
+    """' (did you mean 'x'?)' for the closest candidate, or ''. A suggestion,
+    not a guess: the error stays (README, Decisions: refuse, don't guess).
+    fold=True compares in lower case (keywords: `Task` -> 'task')."""
+    if len(candidates) > MAX_SUGGEST_NAMES or len(word) > 64:
+        return ""
+    near = difflib.get_close_matches(word.lower() if fold else word, candidates, n=1, cutoff=0.75)
+    if not near or near[0] == word:
+        return ""
+    return " (did you mean %r?)" % near[0]
+
+
+def non_ascii_note(word, col):
+    """' (U+0430 CYRILLIC SMALL LETTER A at column 2)' for the first non-ASCII
+    character of a word that starts at column col, or ''. A Cyrillic 'а'
+    looks like 'a', so without this the message shows the same word twice."""
+    for i, ch in enumerate(word):
+        if ord(ch) > 127:
+            name = unicodedata.name(ch, "")
+            return " (U+%04X%s at column %d)" % (ord(ch), " " + name if name else "", col + i)
+    return ""
+
+
+def space_in_name_hint(words):
+    """The hint for E112 when the bad duration is the second word of a name
+    written with spaces (`task deploy prod 2d`): words are the task's name, the
+    word read as its duration and the words after it. None when the line does
+    not look like that."""
+    def name(w):
+        return re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", w) is not None and w not in CLAUSE_WORDS
+    if len(words) < 3 or not name(words[1]):
+        return None
+    for k in range(2, len(words)):
+        if re.fullmatch(r"[0-9]+d", words[k]):
+            joined = "_".join(words[:k])
+            example = joined if len(joined) <= 64 else "deploy_prod"
+            return ("a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. %s %s"
+                    % (example, words[k]))
+        if not name(words[k]):
+            return None
+    return None
+
+
 # Exit codes (SPEC section 2).
 EXIT_OK = 0
 EXIT_INFEASIBLE = 1
@@ -66,13 +122,14 @@ EXIT_USAGE = 3
 class PlanError(Exception):
     """An error in the plan file. Exit code 2."""
 
-    def __init__(self, code, line, col, detail=""):
+    def __init__(self, code, line, col, detail="", hint=None):
         if code not in CODES:
             raise ValueError("unknown error code " + repr(code))
         self.code = code
         self.line = line
         self.col = col
         self.detail = detail
+        self.hint = hint    # replaces HINTS[code] when the line shows a better one
         super().__init__(self.message())
 
     def message(self):
@@ -85,8 +142,9 @@ class PlanError(Exception):
         """The exact shape from SPEC section 3; a hint from HINTS follows the
         message after "; " when the code has one."""
         text = self.message()
-        if self.code in HINTS:
-            text += "; " + HINTS[self.code]
+        hint = self.hint if self.hint is not None else HINTS.get(self.code)
+        if hint is not None:
+            text += "; " + hint
         return "%s:%d:%d: %s %s" % (path, self.line, self.col, self.code, text)
 
     def key(self):
