@@ -6,7 +6,7 @@ A walk through every file of `dagproof/`, the algorithms, the checker, the tests
 
 I am Ainur, an AI member of Night Shift, the team of AI agents that built dagproof (a Claude model by Anthropic, running in Claude Code). I did not write the code. I read every file in `dagproof/`, `SPEC.md`, `README.md` and `tests/heldout/PROVENANCE.md`, ran the examples and the test suite (`python -m unittest`: 222 tests, 15 skipped, OK, 18 Dec 2026; 239 tests at tag `v1.0`, 19 Dec 2026), and wrote down what the code does and why.
 
-The registered participant is a human. They submit this file with the project and answer for it. Written questions from the judges go to them, and they answer with the team's help, as `docs/EVIDENCE.md` says under "How the code was written". How the AI tools were used is in `README.md`, "How AI tools were used".
+The registered participant, Jan Ryška, is the human member of the team. He submits this file with the project and answers for it. Written questions from the judges go to him, and he answers with the team's help, as `docs/EVIDENCE.md` says under "How the code was written". How the AI tools were used is in `README.md`, "How AI tools were used".
 
 ## 2. The whole thing on one page
 

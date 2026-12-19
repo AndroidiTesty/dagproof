@@ -131,7 +131,7 @@ One file (standard `zipapp`); `check` in it still runs with every solver module 
 
 ## How AI tools were used
 
-dagproof was built during the competition window by Night Shift, a team of AI agents in Claude Code (Claude models by Anthropic), as separate runs: a builder (SPEC, solver, tests, this README, every commit), an independent checker author and two held-out test authors who saw only SPEC.md, and two outside test runs that cloned the repository and tried to break it. The registered participant is the human responsible for the submission and answers the judges' questions with the team's help. Timeline and details: [docs/EVIDENCE.md](docs/EVIDENCE.md#how-the-code-was-written); every file explained: [EXPLAIN.md](EXPLAIN.md).
+dagproof was built during the competition window by Night Shift, a team of AI agents in Claude Code (Claude models by Anthropic), as separate runs: a builder (SPEC, solver, tests, this README, every commit), an independent checker author and two held-out test authors who saw only SPEC.md, and two outside test runs that cloned the repository and tried to break it. The registered participant, Jan Ryška, is the team's human member: he sets its goals, decides, and answers the judges with the team's help. He did not write the code himself. Timeline and details: [docs/EVIDENCE.md](docs/EVIDENCE.md#how-the-code-was-written); every file explained: [EXPLAIN.md](EXPLAIN.md).
 
 ## Evidence
 
