@@ -1,0 +1,39 @@
+name: release
+
+# A tag v* builds dist/dagproof.pyz from exactly that commit, runs the full
+# test suite and the built file, and attaches the file to a GitHub Release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: python -m unittest
+        run: python -m unittest
+      - name: build dist/dagproof.pyz
+        run: python tools/build_pyz.py
+      - name: the built file answers like the README says
+        shell: bash
+        run: |
+          python dist/dagproof.pyz examples/release.plan > /dev/null
+          set +e
+          python dist/dagproof.pyz check examples/release.plan examples/release.18days.json
+          test $? -eq 1
+      - name: GitHub Release with dagproof.pyz
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/dagproof.pyz \
+            --title "dagproof $GITHUB_REF_NAME" \
+            --notes "One-file build of dagproof at $GITHUB_REF_NAME ($GITHUB_SHA), made by tools/build_pyz.py in this workflow after the full test suite passed. Run: python dagproof.pyz <plan>. Python 3.10+, standard library only. See README.md and SPEC.md."

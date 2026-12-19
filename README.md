@@ -4,7 +4,7 @@
 
 dagproof schedules a plan of tasks with dependencies and deadlines, and every answer it gives carries a proof that a separately written checker verifies without trusting the solver.
 
-**Discipline: Precision** (Code Olympics, Winter 2026) · [SPEC.md](SPEC.md), the contract · [EXPLAIN.md](EXPLAIN.md), every file and algorithm explained · [CI](https://github.com/AndroidiTesty/dagproof/actions/workflows/test.yml), 3 OS × Python 3.10/3.12/3.13 · [Build](#build), one-file `dagproof.pyz`
+**Discipline: Precision** (Code Olympics, Winter 2026) · [SPEC.md](SPEC.md), the contract · [EXPLAIN.md](EXPLAIN.md), every file and algorithm explained · [CI](https://github.com/AndroidiTesty/dagproof/actions/workflows/test.yml), 3 OS × Python 3.10/3.12/3.13 · [Build](#build), one-file `dagproof.pyz` ([download from the latest Release](https://github.com/AndroidiTesty/dagproof/releases/latest))
 
 **The number.** On the held-out plans of three classes (a cycle, a dependency that is never defined, a task defined twice), Python's `graphlib` names the real problem in **15 of 21**; dagproof in **21 of 21** ([graphlib baseline](#graphlib-baseline)). Two held-out sets written from the SPEC by authors who never saw the code passed on their first run: **118/118** and **129/129** (127/129 against the second author's first choice where they allowed alternatives). Two fresh judge runs with no prior context tried to break it; the defects they found are fixed, each with a regression test ([Held-out testing](#held-out-testing)).
 
@@ -48,7 +48,7 @@ python dist/dagproof.pyz examples/release.plan              # exit 0, same answe
 python dist/dagproof.pyz check examples/release.plan examples/release.18days.json   # exit 1, C117
 ```
 
-It runs anywhere Python 3.10+ runs, with the same exit codes and messages, and `check` in it still runs with every solver module blocked (`tests/test_build.py` builds it into a temporary directory and runs these commands). `dist/` is not committed. The same file will be attached to GitHub Release v1.0 at freeze.
+It runs anywhere Python 3.10+ runs, with the same exit codes and messages, and `check` in it still runs with every solver module blocked (`tests/test_build.py` builds it into a temporary directory and runs these commands). `dist/` is not committed. Every tag `v*` builds the same file in CI from that commit, after the full test suite, and attaches it to the [GitHub Release](https://github.com/AndroidiTesty/dagproof/releases) (`.github/workflows/release.yml`).
 
 ## Try to break it
 
