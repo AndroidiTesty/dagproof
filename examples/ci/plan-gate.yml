@@ -29,11 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      DAGPROOF_VERSION: v1.3          # a release with "over" and "fix"
+      DAGPROOF_VERSION: v1.4          # a release with "over" and "fix"
       # SHA-256 of dagproof.pyz of DAGPROOF_VERSION, pinned here like the actions
       # below. For another version take it from that release's SHA256SUMS, or:
       #   curl -fsSL https://github.com/AndroidiTesty/dagproof/releases/download/<version>/dagproof.pyz | sha256sum
-      DAGPROOF_SHA256: 6cf0c876a2b2caa2bc7fc0d77f5bf4b47dbcd9766dc895b7d5d36fe00871467b
+      DAGPROOF_SHA256: 9c71c49030fab8728c680dccbad4b7e650367bf14263d856f75e037a0f2db4d5
       DAGPROOF: python dagproof.pyz   # how the gate runs dagproof
       PLANS: plans/*.plan             # the plans to gate (a shell glob)
     steps:
