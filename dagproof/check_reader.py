@@ -45,6 +45,29 @@ MAX_TASKS = 200_000
 MAX_DEPS = 1_000_000
 MAX_DUR = 1_000_000_000
 
+# The hint printed after an error message (SPEC 3: message text may change).
+# The same text as dagproof/errors.py HINTS, written again here because this
+# reader imports nothing from the solver; tests/test_errors.py checks that
+# solve and check print the same hint for every code.
+HINTS = {
+    "E100": "save the plan as UTF-8",
+    "E101": "a plan is plain text; remove the NUL byte",
+    "E102": "end lines with LF or CRLF",
+    "E107": "a byte order mark is allowed only at the very start of the file",
+    "E110": "a statement starts with 'task' or 'deadline' (ASCII, lower case); '#' starts a comment",
+    "E111": "names use only A-Z a-z 0-9 _ -, start with a letter or _, "
+            "and have at most 64 characters, e.g. deploy_prod",
+    "E112": "durations are whole days, e.g. 2d (no hours, weeks, fractions or leading zeros)",
+    "E114": "the forms are: task <name> <days>d [after <name>, <name>] [by <days>d] "
+            "and: deadline <days>d",
+    "E120": "add a task line, e.g. task build 2d",
+    "E201": "give each task one definition, or rename one of them",
+    "E202": "list each dependency once",
+    "E203": "define that task with a task line, or fix the name",
+    "E204": "rename one of them; names may not differ only in letter case",
+    "E205": "keep one deadline line",
+}
+
 _NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*\Z")
 _DUR_RE = re.compile(r"(0|[1-9][0-9]*)d\Z")
 _BOM = b"\xef\xbb\xbf"

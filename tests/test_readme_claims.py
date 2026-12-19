@@ -239,6 +239,21 @@ class Numbers(unittest.TestCase):
         self.assertEqual(int(m.group(1)), found,
                          "docs/EVIDENCE.md, Numbers: update the test count to %d" % found)
 
+    def test_test_time_in_readme_is_the_ci_range_in_evidence(self):
+        # README once said "about 20 s" with nothing behind it. The time now
+        # lives in EVIDENCE (CI step times from the GitHub API); README
+        # repeats only the range, and this keeps the two the same.
+        m = re.search(r"^python -m unittest\s+# (\d+) to (\d+) s in CI$", readme(), re.M)
+        self.assertIsNotNone(m, "README: no '# A to B s in CI' after python -m unittest")
+        rows = [r for r in table_rows(section(evidence(), "Numbers"))
+                if r[0] in ("ubuntu", "macOS", "Windows")]
+        self.assertEqual(len(rows), 3)
+        spans = [re.fullmatch(r"(\d+) to (\d+) s", r[1]) for r in rows]
+        self.assertTrue(all(spans), rows)
+        low = min(int(x.group(1)) for x in spans)
+        high = max(int(x.group(2)) for x in spans)
+        self.assertEqual((int(m.group(1)), int(m.group(2))), (low, high))
+
 
 class Workflows(unittest.TestCase):
     def files(self):

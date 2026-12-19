@@ -53,9 +53,10 @@ The package docstring and `__version__ = "0.1.0"`. Nothing else.
 - **Tests.** `tests.test_errors.CommandLine` (exit codes, usage errors, the `path:line:column: code` shape), `tests.test_errors.InternalError.test_e900_on_unexpected_exceptions`, and `tests/test_cli_process.py`, which runs `python -m dagproof` as a real process.
 
 ### `dagproof/errors.py`: one table of codes
-- **What it does.** `CODES` (lines 9–33) holds every plan error of SPEC section 3 plus `E900`. `PlanError` (line 42) carries a code, a 1-based line and a 1-based character column (0:0 for whole-file errors). It refuses a code that is not in the table (line 46). `format` gives the exact SPEC shape `<path>:<line>:<column>: <code> <message>`.
+- **What it does.** `CODES` (lines 9–33) holds every plan error of SPEC section 3 plus `E900`. `PlanError` (line 66) carries a code, a 1-based line and a 1-based character column (0:0 for whole-file errors). It refuses a code that is not in the table (line 70). `format` (line 84) gives the exact SPEC shape `<path>:<line>:<column>: <code> <message>`.
+- **Hints** (`HINTS`, line 40; added in v1.2). Where the code alone does not tell the user how to fix the line, `format` ends the message with the right form after `; `: `2h` gives `E112 invalid duration: '2h'; durations are whole days, e.g. 2d (...)`, a quoted name with a space gets the allowed characters. Codes that already state their limit (E103–E106, E113) get none. The checker's reader keeps its own copy (`check_reader.HINTS`), because it imports nothing from the solver; `tests/test_hints.py` checks that both tables are equal and that `solve` and `check` print the same hint at the unchanged code, line and column.
 - **Why it is separate.** A single list means a code cannot be invented in one module and missing from the SPEC. `tests.test_errors.CommandLine.test_every_code_is_in_the_table` compares the table with SPEC.md.
-- **`key()`** (line 64) is the position used to pick the first of several errors.
+- **`key()`** (line 92) is the position used to pick the first of several errors.
 
 ### `dagproof/reader.py`: bytes to statements
 This is the largest part of the solver side, because the Precision discipline is judged on "correctness under hostile input". It has two layers.
@@ -107,9 +108,9 @@ Explained in section 5. The module docstring (lines 12–64) lists every failure
 
 ### `dagproof/check_reader.py`: the checker's own plan reader
 - **What it does.** Reads a plan into `{name: (duration, [deps], by)}` and a deadline, with the same error codes and positions as `reader.py` + `model.py`, but written by another author from SPEC.md only.
-- **How it differs.** It works on bytes, not on decoded text: `_byte_level` (line 62) decodes one line at a time, `_lex` (line 93) splits words, and `_Reader` (line 145) collects E2xx errors while reading and raises them in `finish` (line 248). Its bulk skip of blank lines uses byte patterns (`_STMT`, `_SPECIAL`, `_LONG`, lines 274–276), not the solver's text patterns. Its shortcut for files over a count limit is its own too: `_over_limit_prepass` (line 302) with the byte pattern `_OK_LINE` (line 296), called from `parse_stream` (line 352).
+- **How it differs.** It works on bytes, not on decoded text: `_byte_level` (line 85) decodes one line at a time, `_lex` (line 116) splits words, and `_Reader` (line 168) collects E2xx errors while reading and raises them in `finish` (line 271). Its bulk skip of blank lines uses byte patterns (`_STMT`, `_SPECIAL`, `_LONG`, lines 297–299), not the solver's text patterns. Its shortcut for files over a count limit is its own too: `_over_limit_prepass` (line 325) with the byte pattern `_OK_LINE` (line 319), called from `parse_stream` (line 375).
 - **Why a second reader at all.** One reader tested against its own tests can only show that it agrees with itself. Two readers written apart, compared on every edge case, can show where one of them misreads the SPEC. The comparison found four kinds of disagreement, all of them bugs in this reader as first received, all fixed (`tests/heldout/PROVENANCE.md`, "Reader disagreements", D1–D4).
-- **A note in fairness.** Its `parse_stream` (line 340) takes a `size_known` argument that it does not use.
+- **A note in fairness.** Its `parse_stream` (line 363) takes a `size_known` argument that it does not use.
 
 ### `tests/`, `examples/`, `tools/`
 - `examples/*.plan`: a feasible release (`release.plan`, makespan 19), the same release with an 18-day deadline (`late.plan`), a cycle (`loop.plan`), and a typo (`typo.plan`). `release.18days.json` and `release.ok.json` are answers written by hand to show `check` rejecting and accepting (README, "A forged schedule, caught"). `make_big.py` prints a random acyclic plan of 100 000 tasks; it is generated, never committed.
@@ -170,6 +171,7 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 |---|---|
 | `tests/test_reader.py` | every format edge of SPEC 1 on raw-byte fixtures; the fast path agrees with the scanner |
 | `tests/test_errors.py` | every error code at its exact line and column, the order of errors, exit codes, E900 |
+| `tests/test_hints.py` | the hint of the right form at the end of each error message: the same in `solve` and `check`, position and exit code unchanged |
 | `tests/test_solve.py` | hand-computed cases: diamonds, milestones, ties, cycles, deadlines, the examples, the answer format |
 | `tests/test_properties.py` | against brute force on 400 random plans of up to 7 tasks (all paths enumerated), against repeated relaxation up to 300 tasks, invariance under renaming and reordering, 600 byte-mutated plans that must never give a traceback |
 | `tests/test_check.py` | the checker: each failure code, the SPEC table of codes, the answer size and depth limits, exact integers above 2^53, its own reader, its command line, and the two independence tests |

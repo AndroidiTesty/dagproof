@@ -632,7 +632,9 @@ def cli(plan_path, ans_path, stdin, stderr, stdout=None):
             else:
                 plan = _plan.parse_stream(plan_fp)
         except _plan.PlanError as e:
-            _err(stderr, f"{plan_path}:{e.line}:{e.col}: {e.code} {e.message}")
+            hint = _plan.HINTS.get(e.code)
+            text = e.message if hint is None else f"{e.message}; {hint}"
+            _err(stderr, f"{plan_path}:{e.line}:{e.col}: {e.code} {text}")
             return 2
         except OSError as e:
             return _usage(stderr, _cannot_read("plan", plan_path, e))

@@ -97,7 +97,7 @@ Errors go to standard error, one per line, in this exact shape:
 <path>:<line>:<column>: <code> <message>
 ```
 
-`<line>` and `<column>` are 1-based; the column counts characters (not bytes) of the line after the BOM is removed. For errors that concern the whole file, line and column are `0`. Tests and scripts should rely on the path, line, column and code; the message text may change. Only the first error is guaranteed to be reported; the program may report more.
+`<line>` and `<column>` are 1-based; the column counts characters (not bytes) of the line after the BOM is removed. For errors that concern the whole file, line and column are `0`. Tests and scripts should rely on the path, line, column and code; the message text may change. Where the code alone does not say how to fix the line, the message ends with a short hint of the right form after `; ` (for example `durations are whole days, e.g. 2d`). Only the first error is guaranteed to be reported; the program may report more.
 
 ### 3.1 Broken file (E1xx)
 

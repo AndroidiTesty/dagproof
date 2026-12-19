@@ -46,10 +46,10 @@ python tools/proof_baseline.py
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0
-python -m unittest                           # about 20 s
+python -m unittest                           # 9 to 36 s in CI
 ```
 
-`python -m dagproof examples/release.plan` prints the schedule as JSON: `[start, end]` per task, the makespan (19 days) and the critical path. Slow tests (huge plans, regenerated held-out files) are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs them too. Test counts and times: [docs/EVIDENCE.md, Numbers](docs/EVIDENCE.md#numbers).
+`python -m dagproof examples/release.plan` prints the schedule as JSON: `[start, end]` per task, the makespan (19 days) and the critical path. Slow tests (huge plans, regenerated held-out files) are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs them too. Test counts and times (CI runs and one machine, with sources): [docs/EVIDENCE.md, Numbers](docs/EVIDENCE.md#numbers).
 
 ## Try to break it
 
@@ -82,6 +82,8 @@ Bad input the brief names, and what happens (all exit 2, codes in [SPEC.md](SPEC
 - **huge**: over 16 MiB (refused before reading), a line over 4096 characters, over 200 000 tasks or 1 000 000 dependencies, a duration over 10^9 days.
 - **ambiguous**: a task defined twice, a dependency listed twice, a name never defined (also when it differs only in case or `-`/`_`), two names that differ only in case, two `deadline` lines.
 
+Where the code alone does not say how to fix the line, the message ends with the right form: `2h` gives `E112 invalid duration: '2h'; durations are whole days, e.g. 2d (...)`, a name with a space lists the allowed characters.
+
 Only the first error is reported; which one is first is fixed by the SPEC, so two correct implementations give the same code at the same line and column.
 
 ## What it does not do
@@ -113,7 +115,7 @@ python tools/build_pyz.py                                   # writes dist/dagpro
 python dist/dagproof.pyz examples/release.plan              # same answer as python -m dagproof
 ```
 
-One file, made with the standard `zipapp` module; `check` in it still runs with every solver module blocked (`tests/test_build.py`). Every tag `v*` builds the same file in CI after the full test suite and attaches it, together with `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`), to the [GitHub Release](https://github.com/AndroidiTesty/dagproof/releases/latest). Only the publishing job can write to the repository, and every action is pinned to a commit SHA.
+One file, made with the standard `zipapp` module; `check` in it still runs with every solver module blocked (`tests/test_build.py`). Every tag `v*` builds the same file in CI after the full test suite and attaches it, together with `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`; in PowerShell, `(Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq (Get-Content SHA256SUMS).Split()[0]` prints `True`), to the [GitHub Release](https://github.com/AndroidiTesty/dagproof/releases/latest). Only the publishing job can write to the repository, and every action is pinned to a commit SHA.
 
 Use it as a CI gate: [`examples/ci/plan-gate.yml`](examples/ci/plan-gate.yml) turns a pull request red when a plan stops working, and says `over` and `fix`.
 

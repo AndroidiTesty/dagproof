@@ -12,7 +12,7 @@ Everything [README.md](../README.md) claims, with the test or the command that s
 
 ## Claims and the tests that prove them
 
-31 claims. `tests/test_readme_claims.py` reads this table and fails if a test named here does not exist, or if the number of claims above is not the number of rows.
+32 claims. `tests/test_readme_claims.py` reads this table and fails if a test named here does not exist, or if the number of claims above is not the number of rows.
 
 | Claim | Tests |
 |---|---|
@@ -28,6 +28,7 @@ Everything [README.md](../README.md) claims, with the test or the command that s
 | The table under "The number" in the README is what `tools/proof_baseline.py` measures (seed 4207, 150 plans): a diff rejects every valid alternative, a check without a proof accepts every false "shortest" claim, `check` makes no mistake on either | `tests.test_readme_claims.ProofBaseline.test_numbers_in_readme` |
 | `check` rejects a deadline chain that goes round a cycle (C151) and treats a 5000-digit integer as an invalid answer (exit 1), not as a usage error | `tests.test_check.Checks.test_deadline_chain_round_a_cycle_rejected`, `tests.test_check.Cli.test_long_integers_are_invalid_answers_not_usage_errors` |
 | Every error code of SPEC 3 is produced at the exact line and column | `tests.test_errors.CommandLine.test_every_code_is_in_the_table`, `tests.test_errors.E1xxText.test_e100_invalid_utf8`, `tests.test_errors.E11xSyntax.test_e114_syntax_error`, `tests.test_errors.E2xxAmbiguous.test_e203_unknown_dependency`, `tests.test_errors.Precedence.test_e2xx_in_file_order` |
+| Where the code alone does not say how to fix the line (E100-E102, E107, E110-E112, E114, E120, E201-E205), `solve` and `check` end the message with the same hint of the right form (`2h` gives "durations are whole days, e.g. 2d"); code, line, column and exit code are unchanged, and the limit codes get no hint | `tests.test_hints.Hints.test_both_readers_have_the_same_hints`, `tests.test_hints.Hints.test_e112_hours_says_whole_days`, `tests.test_hints.Hints.test_e111_name_with_space_lists_the_allowed_characters`, `tests.test_hints.Hints.test_e114_message_ends_with_hint`, `tests.test_hints.Hints.test_limit_codes_have_no_hint` |
 | 36 hostile files (bad UTF-8, NUL, lone CR, BOMs, homoglyphs, NBSP, U+2028, fullwidth and Arabic digits, 4096/4097-character lines) give the expected code and position, and are what their names say at the byte level | `tests.test_reader.FixtureResults.test_each_fixture`, `tests.test_reader.FixturesAreWhatTheyClaim.test_lone_cr_fixtures`, `tests.test_reader.FixturesAreWhatTheyClaim.test_line_length_fixtures_are_measured_in_characters` |
 | The two readers, written apart, give the same code, line and column (or the same plan) on the hostile files, the 109 committed round-1 plans (all 118 with `DAGPROOF_SLOW=1`), 4000 random byte mutations and 4000 random token plans | `tests.test_roundtrip.ReadersAgree.test_hostile_fixtures`, `tests.test_roundtrip.ReadersAgree.test_heldout_round1`, `tests.test_roundtrip.ReadersAgree.test_random_byte_mutations`, `tests.test_roundtrip.ReadersAgree.test_random_token_plans` |
 | Random byte mutations never produce a traceback or an answer outside the contract; an internal failure is E900 with exit 2 | `tests.test_properties.HostileMutations.test_mutations`, `tests.test_errors.InternalError.test_e900_on_unexpected_exceptions` |
@@ -100,15 +101,26 @@ Twice, an agent with no prior context and only the competition rules cloned the 
 
 ## Numbers
 
-**Tests.** `python -m unittest` runs **292 tests**; the slow ones are skipped unless `DAGPROOF_SLOW=1` is set. They regenerate the round-2 held-out files over 1 MB from the sealed generators, run the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files, the over-limit cases read line by line and the line-coverage measurement. Every kind of check has a fast representative in the default run. (`tests.test_readme_claims.Numbers.test_test_count` keeps the bold number equal to what `unittest` discovers.)
+**Tests.** `python -m unittest` runs **314 tests**; the slow ones are skipped unless `DAGPROOF_SLOW=1` is set. They regenerate the round-2 held-out files over 1 MB from the sealed generators, run the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files, the over-limit cases read line by line and the line-coverage measurement. Every kind of check has a fast representative in the default run. (`tests.test_readme_claims.Numbers.test_test_count` keeps the bold number equal to what `unittest` discovers.)
 
-**CI.** Every push runs [`.github/workflows/test.yml`](../.github/workflows/test.yml): `python -m unittest` on ubuntu, macOS and Windows with Python 3.10, 3.12 and 3.13, and one ubuntu / Python 3.12 job with `DAGPROOF_SLOW=1`. Run 50472885681 (commit `b2b7e89`, 19 Dec 2026, 239 tests): all ten jobs passed; the default jobs took 19 to 80 s each (Windows / Python 3.10 the slowest), the slow job 278 s, setup included (job start and end times from the GitHub API).
+**CI.** Every push runs [`.github/workflows/test.yml`](../.github/workflows/test.yml): `python -m unittest` on ubuntu, macOS and Windows with Python 3.10, 3.12 and 3.13, and one ubuntu / Python 3.12 job with `DAGPROOF_SLOW=1`.
+
+**How long the tests take.** This is the one place for the test time; README only repeats the range. Source: the GitHub API (`/repos/AndroidiTesty/dagproof/actions/runs` and `/actions/runs/<id>/jobs`, step start and end times), all 15 successful `test` runs from `b9449eb` (18 Dec 2026, 20:46 UTC) to `3318b13` (tag `v1.1`, 19 Dec 2026, 15:35 UTC), 239 to 254 tests, read on 19 Dec 2026. The step `python -m unittest -v`, 45 jobs per system:
+
+| System | Default run, fastest to slowest | Median |
+|---|---|---|
+| ubuntu | 9 to 19 s | 14 s |
+| macOS | 11 to 30 s | 20 s |
+| Windows | 15 to 36 s | 24 s |
+| ubuntu / Python 3.12, `DAGPROOF_SLOW=1` (15 jobs) | 215 to 450 s | 299 s |
+
+A whole default job, with checkout and Python setup, took 13 to 86 s (135 jobs); Windows / Python 3.10 is the slowest because installing Python there takes 32 to 47 s. On one machine (below), 313 tests took 26.2 s with the machine idle and 42.2 to 46.3 s while other work ran on it (19 Dec 2026), so expect 10 to 50 s.
 
 **Timings on one machine.** Windows 11, Python 3.12.10, a mini PC; the worst of 3 runs, each command as a separate process, 18 Dec 2026 unless stated.
 
 | What | Result |
 |---|---|
-| `python -m unittest` (default run) | 239 tests at `b2b7e89`, OK; worst 17.4 s (15.6, 16.8, 17.4; 19 Dec 2026) |
+| `python -m unittest` (default run) | 239 tests at `b2b7e89`, OK; worst 17.4 s (15.6, 16.8, 17.4; 19 Dec 2026). 313 tests (`dc1d13f` plus the error hints): 26.2 s idle; 42.2, 43.5, 46.3 s with other work running (19 Dec 2026) |
 | `solve` on 100 000 tasks (`examples/make_big.py`, seed 1), exit 0 | 1.81 s |
 | `check` of that answer, exit 0 | 2.63 s |
 | `solve` / `check` on a 16 MiB file of blank lines ending in an error, exit 2 | 1.23 s / 1.67 s |

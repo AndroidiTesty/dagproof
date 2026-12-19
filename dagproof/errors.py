@@ -32,6 +32,30 @@ CODES = {
     "E900": "internal error",
 }
 
+# What the correct form is, printed after the message where the code alone
+# does not tell the user how to fix the line (README "Bad input the brief
+# names"). The checker's reader keeps its own copy (check_reader.HINTS), and
+# tests/test_errors.py checks that solve and check print the same hint.
+# Codes that already state the limit (E103-E106, E113) need none.
+HINTS = {
+    "E100": "save the plan as UTF-8",
+    "E101": "a plan is plain text; remove the NUL byte",
+    "E102": "end lines with LF or CRLF",
+    "E107": "a byte order mark is allowed only at the very start of the file",
+    "E110": "a statement starts with 'task' or 'deadline' (ASCII, lower case); '#' starts a comment",
+    "E111": "names use only A-Z a-z 0-9 _ -, start with a letter or _, "
+            "and have at most 64 characters, e.g. deploy_prod",
+    "E112": "durations are whole days, e.g. 2d (no hours, weeks, fractions or leading zeros)",
+    "E114": "the forms are: task <name> <days>d [after <name>, <name>] [by <days>d] "
+            "and: deadline <days>d",
+    "E120": "add a task line, e.g. task build 2d",
+    "E201": "give each task one definition, or rename one of them",
+    "E202": "list each dependency once",
+    "E203": "define that task with a task line, or fix the name",
+    "E204": "rename one of them; names may not differ only in letter case",
+    "E205": "keep one deadline line",
+}
+
 # Exit codes (SPEC section 2).
 EXIT_OK = 0
 EXIT_INFEASIBLE = 1
@@ -58,8 +82,12 @@ class PlanError(Exception):
         return text
 
     def format(self, path):
-        """The exact shape from SPEC section 3."""
-        return "%s:%d:%d: %s %s" % (path, self.line, self.col, self.code, self.message())
+        """The exact shape from SPEC section 3; a hint from HINTS follows the
+        message after "; " when the code has one."""
+        text = self.message()
+        if self.code in HINTS:
+            text += "; " + HINTS[self.code]
+        return "%s:%d:%d: %s %s" % (path, self.line, self.col, self.code, text)
 
     def key(self):
         """Position used to pick the first error."""
