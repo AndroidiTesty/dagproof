@@ -88,6 +88,74 @@ class Gate(unittest.TestCase):
         self.assertIn('file=$file::', script)
         self.assertNotIn('file=$plan::', script)
 
+    # v1.4 (first floor k3, outside the points): a plan file named like a
+    # workflow command must not run it, neither through dagproof's output
+    # (which starts with the plan's name) nor through the gate's "OK" line
+    def test_a_plan_name_cannot_make_a_workflow_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = os.path.join(tmp, "fake.py")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write("import sys\nprint(sys.argv[2] + ':1:1: E110 x')\n"
+                        "print(sys.argv[2] + ':1:1: E110 x', file=sys.stderr)\n")
+            plan = "::warning::x.plan"     # never opened: the fake does not read it
+            p = gate_example.run([plan], dagproof="python " + fake.replace("\\", "/"),
+                                 capture=True)
+            out = (p.stdout + p.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("::warning::x.plan: OK", out)
+        self.assertEqual(runner_commands(out), [], out)
+        # and with the real dagproof, which cannot read the file
+        code, out = self.gate("::warning::y.plan")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(runner_commands(out),
+                         ["::error file=%3A%3Awarning%3A%3Ay.plan::dagproof cannot read this plan "
+                          "(exit 3, error above)"], out)
+
+
+FAKE_SHA = "ab" * 32
+FAKE_COMMIT = "c0ffee" * 6 + "abcd"
+
+
+def render_release_notes():
+    """The Release notes as release.yml makes them: its step is run with bash,
+    with `gh` replaced by a function that writes the --notes argument."""
+    if BASH is None:
+        raise unittest.SkipTest("no bash")
+    import subprocess
+    script = gate_example.gate_script(
+        path=os.path.join(ROOT, ".github", "workflows", "release.yml"),
+        step="GitHub Release with dagproof.pyz and SHA256SUMS")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.mkdir(os.path.join(tmp, "dist"))
+        with open(os.path.join(tmp, "dist", "SHA256SUMS"), "w", newline="\n") as f:
+            f.write("%s  dagproof.pyz\n" % FAKE_SHA)
+        stub = 'gh() { printf "%s" "${@: -1}" > notes.md; }\n'
+        env = dict(os.environ, GITHUB_REF_NAME="v9.9", GITHUB_SHA=FAKE_COMMIT,
+                   GITHUB_REPOSITORY="owner/dagproof")
+        p = subprocess.run([BASH, "-e", "-c", stub + script], cwd=tmp, env=env,
+                           capture_output=True, timeout=60)
+        if p.returncode != 0:
+            raise AssertionError(p.stderr.decode("utf-8", "replace"))
+        with open(os.path.join(tmp, "notes.md"), encoding="utf-8", newline="") as f:
+            return f.read()
+
+def runner_commands(log):
+    """The workflow commands the Actions runner would act on in log, apart from
+    stop-commands and its resume line: a line that starts with '::', unless
+    commands are stopped (`::stop-commands::<token>` until `::<token>::`)."""
+    found, token = [], None
+    for line in log.split("\n"):
+        line = line.strip()
+        if token is not None:
+            if line == "::%s::" % token:
+                token = None
+            continue
+        if line.startswith("::stop-commands::"):
+            token = line[len("::stop-commands::"):]
+        elif line.startswith("::"):
+            found.append(line)
+    return found
+
 
 class Example(unittest.TestCase):
     def test_the_repository_ci_runs_this_gate(self):
@@ -114,12 +182,25 @@ class Example(unittest.TestCase):
 
     def test_release_notes_say_how_to_verify_and_the_gate(self):
         # second floor k2, 5: a judge who opens only the Release page
-        with open(os.path.join(ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
-            text = f.read()
-        self.assertIn("(Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq "
-                      "(Get-Content SHA256SUMS).Split()[0]", text)
-        self.assertIn("examples/ci/plan-gate.yml", text)
-        self.assertIn("DAGPROOF_SHA256: $sha", text)
+        notes = render_release_notes()
+        self.assertIn("`(Get-FileHash dagproof.pyz -Algorithm SHA256).Hash -eq "
+                      "(Get-Content SHA256SUMS).Split()[0]`", notes)
+        self.assertIn("`examples/ci/plan-gate.yml`", notes)
+        self.assertIn("`DAGPROOF_SHA256: %s`" % FAKE_SHA, notes)
+
+    # v1.4 (first floor k3, finding 3): commands in backticks (Markdown), and
+    # the backticks reach the Release as text, not run by the shell
+    def test_release_notes_are_markdown_with_commands_in_backticks(self):
+        notes = render_release_notes()
+        for part in ("at v9.9 (%s)" % FAKE_COMMIT, "`tools/build_pyz.py`",
+                     "Run: `python dagproof.pyz <plan>`.", "`sha256sum -c SHA256SUMS`",
+                     "SHA-256 of `dagproof.pyz`: `%s`" % FAKE_SHA, "`DAGPROOF_VERSION: v9.9`",
+                     "with `over` and `fix`. See `README.md` and `SPEC.md`."):
+            self.assertIn(part, notes)
+        self.assertNotIn("@", notes)                 # every placeholder filled in
+        self.assertEqual(notes.count("`") % 2, 0, notes)
+        self.assertEqual(notes.count("\n\n"), 2, notes)   # three paragraphs
+        self.assertFalse(notes.startswith(" "), notes)
 
     def test_readme_links_the_example(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:

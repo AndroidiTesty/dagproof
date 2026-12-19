@@ -33,6 +33,7 @@ on integration, see tests/heldout/PROVENANCE.md, "Checker aligned with SPEC 1.5"
 """
 
 import difflib
+import heapq
 import os
 import re
 import unicodedata
@@ -80,9 +81,31 @@ _CLAUSE_WORDS = ("after", "by")
 
 
 def _suggest(word, candidates, fold=False):
+    """Same result as dagproof/errors.py did_you_mean: above 100 names the
+    full difflib ratio runs only on the 50 best by quick_ratio plus the 50
+    best by common prefix + suffix length (v1.4, keeps a typo on a plan of
+    9 999 look-alike names fast)."""
     if len(candidates) > 10_000 or len(word) > 64:
         return ""
-    near = difflib.get_close_matches(word.lower() if fold else word, candidates, n=1, cutoff=0.75)
+    w = word.lower() if fold else word
+    if len(candidates) > 100:
+        m = difflib.SequenceMatcher()
+        m.set_seq2(w)
+        quick = []
+        for c in candidates:
+            m.set_seq1(c)
+            if m.real_quick_ratio() >= 0.75:
+                quick.append((m.quick_ratio(), c))
+
+        def ends(c):
+            n = min(len(w), len(c))
+            i = next((k for k in range(n) if w[k] != c[k]), n)
+            j = next((k for k in range(n - i) if w[-1 - k] != c[-1 - k]), n - i)
+            return i + j
+        short = {c for _, c in heapq.nlargest(50, quick)}
+        short |= {c for _, c in heapq.nlargest(50, ((ends(c), c) for c in candidates))}
+        candidates = sorted(short)
+    near = difflib.get_close_matches(w, candidates, n=1, cutoff=0.75)
     return f" (did you mean {near[0]!r}?)" if near and near[0] != word else ""
 
 
@@ -104,7 +127,9 @@ def _spaced_name(words):
         if re.fullmatch(r"[0-9]+d", words[k]):
             joined = "_".join(words[:k])
             ex = joined if len(joined) <= 64 else "deploy_prod"
-            return f"a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. {ex} {words[k]}"
+            if _DUR_RE.match(words[k]) and int(words[k][:-1]) <= MAX_DUR:
+                ex = f"{ex} {words[k]}"     # only a valid duration goes in the example
+            return f"a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. {ex}"
         if not is_name(words[k]):
             return None
     return None
@@ -114,6 +139,8 @@ _BOM = b"\xef\xbb\xbf"
 
 class PlanError(Exception):
     def __init__(self, code, line, col, message, hint=None):
+        if code == "E114":
+            message = "syntax error: " + message    # the solver's words (v1.4, SPEC 3 table)
         super().__init__(f"{line}:{col}: {code} {message}")
         self.code = code
         self.line = line
@@ -185,9 +212,9 @@ def _after_tokens(words, k):
     return out
 
 
-def _duration(tok, end_col):
+def _duration(tok, end_col, what="duration"):
     if tok is None:
-        raise PlanError("E114", 0, end_col, "missing duration")
+        raise PlanError("E114", 0, end_col, f"missing {what}")
     val, col = tok
     if not _DUR_RE.match(val):
         raise PlanError("E112", 0, col, f"invalid duration: {val!r}")
@@ -267,9 +294,9 @@ class _Reader:
             while True:
                 t = sub[m] if m < len(sub) else None
                 if t is None:
-                    raise PlanError("E114", lineno, end_col, "missing name in after list")
+                    raise PlanError("E114", lineno, end_col, "missing name in the after list")
                 if t[0] == ",":
-                    raise PlanError("E114", lineno, t[2], "empty item in after list")
+                    raise PlanError("E114", lineno, t[2], "empty item in the after list")
                 d, dcol = _name((t[1], t[2]), end_col, "name")
                 deps.append(d)
                 depcols.append(dcol)
@@ -281,7 +308,7 @@ class _Reader:
                 break
         t = nxt(k)
         if t is not None and t[0] == "by":
-            by = _duration(nxt(k + 1), end_col)
+            by = _duration(nxt(k + 1), end_col, "duration after 'by'")
             k += 2
         t = nxt(k)
         if t is not None:

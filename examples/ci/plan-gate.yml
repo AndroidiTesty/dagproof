@@ -59,9 +59,14 @@ jobs:
           answer="$(mktemp)"
           # a file name in a workflow command: escape % CR LF, and : , in a property
           esc() { s=${1//%/%25}; s=${s//$'\r'/%0D}; s=${s//$'\n'/%0A}; s=${s//:/%3A}; printf '%s' "${s//,/%2C}"; }
+          # what dagproof prints starts with the plan's name, and a file named
+          # like a workflow command (::warning::x.plan) would run it: commands
+          # are stopped while dagproof's output or a plan name is printed
+          token="plan-gate-$RANDOM$RANDOM$RANDOM$$"
+          quiet() { echo "::stop-commands::$token"; "$@" 2>&1 >/dev/null; local rc=$?; echo "::$token::"; return $rc; }
           for plan in $PLANS; do
             file="$(esc "$plan")"
-            $DAGPROOF solve "$plan" -o "$answer"
+            quiet $DAGPROOF solve "$plan" -o "$answer"
             solved=$?
             if [ "$solved" -ge 2 ]; then
               echo "::error file=$file::dagproof cannot read this plan (exit $solved, error above)"
@@ -70,7 +75,7 @@ jobs:
             fi
             # check's OK line is not shown (the gate prints one result per plan);
             # its error goes to standard error and stays in the log
-            if ! $DAGPROOF check "$plan" "$answer" > /dev/null; then
+            if ! quiet $DAGPROOF check "$plan" "$answer"; then
               echo "::error file=$file::check rejected dagproof's own answer for this plan"
               status=1
               continue
@@ -97,7 +102,9 @@ jobs:
           EOF
               status=1
             else
+              echo "::stop-commands::$token"
               echo "$plan: OK"
+              echo "::$token::"
             fi
           done
           rm -f "$answer"

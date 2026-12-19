@@ -8,12 +8,16 @@ the hint, that both print the same one, and that the code, line, column and
 exit code stay what they were (SPEC 3: only the message text may change).
 """
 
+import difflib
 import os
+import random
+import sys
 import tempfile
+import time
 import unittest
 
 from dagproof import check_reader, errors
-from tests.helpers import ROOT, run, solve_bytes
+from tests.helpers import ROOT, SLOW, run, solve_bytes
 
 # One plan per hinted code, with the position SPEC 1.5 gives it.
 CASES = {
@@ -32,6 +36,17 @@ CASES = {
     "E204": (b"task Build 1d\ntask build 1d\n", 2, 6),
     "E205": (b"deadline 1d\ntask a 1d\ndeadline 2d\n", 3, 1),
 }
+
+# Every E114 case SPEC 3 names (missing token, extra token, empty item in the
+# after list, `by` before `after`), in each statement.
+E114_LINES = (
+    b"task a 1d afer b\n", b"task a 1d After b\n", b"task a 1d x\n", b"task a 1d by 2d x\n",
+    b"task a 1d after\n", b"task a 1d after b,\n", b"task a 1d after ,b\n",
+    b"task b 1d\ntask a 1d after b,,c\n", b"task b 1d\ntask a 1d after b x\n",
+    b"task b 1d\ntask a 1d by 2d after b\n", b"task b 1d\ntask a 1d after b by\n",
+    b"task a 1d by\n", b"task b 1d\ntask a 1d after b by 2d by 3d\n",
+    b"task a\n", b"task\n", b"deadline\n", b"deadline 2d x\n",
+)
 
 # Codes whose message already states the limit: no hint.
 NO_HINT = {
@@ -152,6 +167,29 @@ class Hints(unittest.TestCase):
         first = self.same_line(data, "E203", n + 1, 17)
         self.assertNotIn("did you mean", first)
 
+    def test_e112_spaced_name_example_never_shows_a_bad_duration(self):
+        # v1.4: `05d` (leading zero) and `2000000000d` (over the limit) are
+        # wrong themselves, so the example names the joined name only
+        for word in (b"05d", b"00d", b"2000000000d"):
+            with self.subTest(word=word):
+                first = self.same_line(b"task deploy prod " + word + b"\n", "E112", 1, 13)
+                self.assertTrue(first.endswith("e.g. deploy_prod"), first)
+                self.assertNotIn(word.decode(), first.split("e.g.", 1)[1])
+        for word in (b"0d", b"1000000000d"):
+            with self.subTest(word=word):
+                first = self.same_line(b"task deploy prod " + word + b"\n", "E112", 1, 13)
+                self.assertTrue(first.endswith("e.g. deploy_prod " + word.decode()), first)
+
+    def test_e114_solve_and_check_print_the_same_message(self):
+        # v1.4: check printed `E114 extra token 'afer'`, solve `E114 syntax
+        # error: extra token 'afer'`; now both use the solver's words
+        for data in E114_LINES:
+            with self.subTest(data=data):
+                firsts = [r.err.splitlines()[0].split(": ", 1)[1]
+                          for r in (solve_bytes(data), check_bytes(data))]
+                self.assertTrue(firsts[0].startswith("E114 syntax error: "), firsts[0])
+                self.assertEqual(firsts[0], firsts[1])
+
     def test_e114_keyword_typo_suggests_after(self):
         for data, col in ((b"task b 1d\ntask a 1d afer b\n", 11),
                           (b"task b 1d\ntask a 1d AFTER b\n", 11)):
@@ -166,6 +204,73 @@ class Hints(unittest.TestCase):
                 for r in (solve_bytes(data), check_bytes(data)):
                     self.assertEqual(r.error[0], code)
                     self.assertNotIn(";", r.err.splitlines()[0].split(code, 1)[1])
+
+
+def look_alike_names(n, seed=1):
+    """n distinct 64-character names over the letters a and b: difflib's
+    quick bounds pass for nearly all of them, so its full ratio, the slow
+    part, would run on every one (finding 1 of A148 floor 1, round 3)."""
+    rnd = random.Random(seed)
+    names = set()
+    while len(names) < n:
+        names.add("".join(rnd.choice("ab") for _ in range(64)))
+    return sorted(names)
+
+
+TRACED = sys.gettrace() is not None or os.environ.get("DAGPROOF_COVERAGE_RUN") == "1"
+
+
+class SuggestionSpeed(unittest.TestCase):
+    """A typo on a plan of 9 999 look-alike names: solve and check took about
+    3 s before v1.4 (difflib's full ratio on every name), now about 0.2 s."""
+
+    LIMIT = 1.0     # seconds per run; the measured time is ~0.2 s, v1.3 ~3 s
+
+    def test_typo_among_9999_look_alike_names_is_fast_and_suggested(self):
+        names = look_alike_names(9998)
+        typo = names[5][:63] + "c"
+        data = ("".join("task %s 1d\n" % x for x in names)
+                + "task zz 1d after %s\n" % typo).encode()
+        for name, cmd in (("solve", solve_bytes), ("check", check_bytes)):
+            with self.subTest(cmd=name):
+                t0 = time.perf_counter()
+                r = cmd(data)
+                took = time.perf_counter() - t0
+                self.assertEqual(r.error, ("E203", 9999, 18), name)
+                self.assertIn("(did you mean %r?)" % names[5], r.err.splitlines()[0])
+                if not TRACED:      # tools/line_coverage.py makes every line ~10x slower
+                    self.assertLess(took, self.LIMIT, "%s took %.2f s" % (name, took))
+
+    def test_both_readers_suggest_the_same_on_big_name_sets(self):
+        rnd = random.Random(7)
+        sets = [look_alike_names(500, seed=2),
+                ["service_component_module_%05d" % i for i in range(3000)],
+                ["n%d" % i for i in range(150)]]
+        for names in sets:
+            for _ in range(6):
+                w = list(rnd.choice(names))
+                w[rnd.randrange(len(w))] = rnd.choice("abcxyz_09")
+                w = "".join(w)
+                with self.subTest(word=w):
+                    self.assertEqual(errors.did_you_mean(w, names),
+                                     check_reader._suggest(w, names))
+
+    @unittest.skipUnless(SLOW, "about 3 s (difflib over all names); set DAGPROOF_SLOW=1")
+    def test_shortlist_finds_what_full_difflib_finds_for_one_typo(self):
+        # one changed, dropped or added character: the shortlist keeps the
+        # name difflib over all names would pick
+        rnd = random.Random(11)
+        names = ["service_component_module_%05d" % i for i in range(2000)] + \
+            look_alike_names(300, seed=3)
+        for _ in range(60):
+            src = rnd.choice(names)
+            i = rnd.randrange(len(src))
+            op = rnd.randrange(3 if len(src) < 64 else 2)   # names have at most 64 characters
+            w = (src[:i] + "q" + src[i + 1:], src[:i] + src[i + 1:], src[:i] + "q" + src[i:])[op]
+            full = difflib.get_close_matches(w, names, n=1, cutoff=0.75)
+            want = " (did you mean %r?)" % full[0] if full and full[0] != w else ""
+            with self.subTest(word=w):
+                self.assertEqual(errors.did_you_mean(w, names), want)
 
 
 def _make(code, data, line, col):

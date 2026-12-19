@@ -7,6 +7,7 @@ message text.
 """
 
 import difflib
+import heapq
 import re
 import unicodedata
 
@@ -67,15 +68,47 @@ HINTS = {
 KEYWORDS = ("task", "deadline")
 CLAUSE_WORDS = ("after", "by")
 MAX_SUGGEST_NAMES = 10_000    # difflib over more names than this is skipped
+SHORTLIST = 50                # names that get the full difflib ratio, per measure (v1.4)
+
+
+def _affix(a, b):
+    """Length of the common prefix plus the common suffix: a typo in one place
+    leaves both ends of the name intact."""
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    j = 0
+    while j < n - i and a[-1 - j] == b[-1 - j]:
+        j += 1
+    return i + j
 
 
 def did_you_mean(word, candidates, fold=False):
     """' (did you mean 'x'?)' for the closest candidate, or ''. A suggestion,
     not a guess: the error stays (README, Decisions: refuse, don't guess).
-    fold=True compares in lower case (keywords: `Task` -> 'task')."""
+    fold=True compares in lower case (keywords: `Task` -> 'task').
+
+    difflib's full ratio costs up to ~0.3 ms per name, so on a big plan it
+    runs only on a shortlist (v1.4): the SHORTLIST names with the best
+    quick_ratio (difflib's own upper bound) and the SHORTLIST names with the
+    longest common prefix plus suffix. 9 999 look-alike names stay under
+    0.3 s for the whole run (tests/test_hints.py, SuggestionSpeed)."""
     if len(candidates) > MAX_SUGGEST_NAMES or len(word) > 64:
         return ""
-    near = difflib.get_close_matches(word.lower() if fold else word, candidates, n=1, cutoff=0.75)
+    probe = word.lower() if fold else word
+    if len(candidates) > 2 * SHORTLIST:
+        sm = difflib.SequenceMatcher()
+        sm.set_seq2(probe)
+        by_quick = []
+        for name in candidates:
+            sm.set_seq1(name)
+            if sm.real_quick_ratio() >= 0.75:
+                by_quick.append((sm.quick_ratio(), name))
+        by_quick = heapq.nlargest(SHORTLIST, by_quick)
+        by_affix = heapq.nlargest(SHORTLIST, ((_affix(probe, n), n) for n in candidates))
+        candidates = list({n for _, n in by_quick} | {n for _, n in by_affix})
+    near = difflib.get_close_matches(probe, candidates, n=1, cutoff=0.75)
     if not near or near[0] == word:
         return ""
     return " (did you mean %r?)" % near[0]
@@ -105,8 +138,11 @@ def space_in_name_hint(words):
         if re.fullmatch(r"[0-9]+d", words[k]):
             joined = "_".join(words[:k])
             example = joined if len(joined) <= 64 else "deploy_prod"
-            return ("a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. %s %s"
-                    % (example, words[k]))
+            # the example shows the duration only when it is a valid one
+            # (`05d` is E112 too, `2000000000d` is E113): v1.4
+            if re.fullmatch(r"(0|[1-9][0-9]*)d", words[k]) and int(words[k][:-1]) <= 1_000_000_000:
+                example += " " + words[k]
+            return "a name cannot contain spaces: names use only A-Z a-z 0-9 _ -, e.g. " + example
         if not name(words[k]):
             return None
     return None

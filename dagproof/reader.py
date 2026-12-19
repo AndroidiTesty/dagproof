@@ -316,6 +316,8 @@ def _parse_line(text, lineno):
             k = _skip_sep(text, j)
             if k < n:
                 word, _ = _word(text, k)
+                if word == "after":    # SPEC 3 table names this case (v1.4)
+                    raise PlanError("E114", lineno, k + 1, "'by' before 'after'")
                 raise PlanError("E114", lineno, k + 1, "extra token " + repr(word))
     return Task(lineno, i + 1, name, name_col, duration, by, deps)
 
