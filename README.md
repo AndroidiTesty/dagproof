@@ -16,10 +16,10 @@ Python 3.10 or later, standard library only, nothing to install.
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0: schedule, makespan 19, critical path
-python -m unittest                           # 239 tests, about 35 s
+python -m unittest                           # 239 tests, about 20 s
 ```
 
-15 slow tests are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs all of them in about 8 minutes ([Numbers](#numbers)).
+16 slow tests are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs all of them in about 11 minutes ([Numbers](#numbers)).
 
 ## Check a schedule somebody else made
 
@@ -161,7 +161,7 @@ Held-out sets are written from SPEC.md only, by an author who does not see the c
 
 ## Numbers
 
-Every push runs [`.github/workflows/test.yml`](.github/workflows/test.yml) on GitHub Actions; all jobs passed on 18 Dec 2026 (run 50385046470, commit `b9449eb`):
+Every push runs [`.github/workflows/test.yml`](.github/workflows/test.yml) on GitHub Actions; all jobs passed on 19 Dec 2026 (run 50472885681, commit `b2b7e89`, the slow job including the line-coverage test):
 
 | `python -m unittest` | Python 3.10 | Python 3.12 | Python 3.13 |
 |---|---|---|---|
@@ -176,7 +176,7 @@ Timings, measured on 18 Dec 2026: Windows 11, Python 3.12.10, a mini PC; the wor
 
 | What | Result |
 |---|---|
-| `python -m unittest` | 239 tests, 16 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6; measured with 230 tests, the 9 added since run in under 2 s or are slow) |
+| `python -m unittest` | 239 tests, 16 skipped, OK; worst 17.4 s (15.6, 16.8, 17.4; measured 19 Dec 2026 at `b2b7e89` on the same machine with less else running; 35.2 s on 18 Dec) |
 | `python -m unittest` with `DAGPROOF_SLOW=1` | 230 tests (before `solve -o`), none skipped, OK; worst 504 s (495, 481, 504; it regenerates the big held-out files, round 2 alone about 95 s, and reads 20 over-limit cases line by line, about 90 s) |
 | `solve` on 100 000 tasks (`examples/make_big.py`, seed 1), exit 0 | 1.81 s |
 | `check` of that answer, exit 0 | 2.63 s |
@@ -228,7 +228,7 @@ The slow part of the default test run is the limit tests (200 000 tasks, 1 000 0
 - **Whole days from day 0, no calendar**: a calendar would add many rules that are not about precision and that no proof can check.
 - **Iterative algorithms** (Kahn's order for the schedule, a plain walk among the unordered tasks for the cycle proof): a 200 000-task chain does not hit Python's recursion limit.
 - **A separate checker with its own reader**, written from the SPEC by another author who did not see the solver. Two readers that agree on every byte-level edge case are stronger evidence than one reader tested against itself; the harness that compared them found four kinds of disagreement, all bugs in the checker's reader, all fixed (PROVENANCE, "Reader disagreements").
-- **Tests check meaning, not text**: answers are checked as proofs, errors by code, line and column. Message text may change. The exceptions are the two tests for the judge's message findings (a message that wrongly named `by`, and the shape of `check`'s usage errors).
+- **Tests check meaning, not text**: answers are checked as proofs, errors by code, line and column. Message text may change. The exceptions are the two tests for message findings from the outside test runs (a message that wrongly named `by`, and the shape of `check`'s usage errors).
 - **The plan is refused when it is ambiguous** (E2xx) instead of guessed: a typo in a dependency name is the most likely real-world mistake, and a guess would give a confident wrong schedule.
 
 ## How AI tools were used
@@ -240,7 +240,7 @@ dagproof was built during the competition window by Night Shift, a team of AI ag
 - **Two held-out authors**: each given only SPEC.md, never the code or the other round; they wrote the sealed sets, their generators and reference solvers.
 - **Two outside test runs**: agents with no prior context that cloned the repository and tried to break it against the competition rules (Held-out testing, above).
 
-**When the code was written, and why the first commits are bursts.** The window opened on 18 Dec 2026 at 18:00 UTC. The repository was created empty at 18:01:41 UTC (GitHub API `created_at`); the first commit, `8f8972e` at 18:04:13 UTC, holds only SPEC.md, a README skeleton and the licence. An agent does not type: it writes a whole file in one step. The builder's session log has the four core modules written as whole files at 18:08:46 (`reader.py`), 18:09:01 (`model.py`), 18:09:24 (`solve.py`) and 18:09:33 UTC (`proof.py`); they were committed as four logical commits a few seconds apart (`72157eb` to `b6dd052`, 18:10:04 to 18:10:06 UTC) once they ran. The checker author, a separate agent given only SPEC.md, started writing in its own folder at 18:07:22 UTC; its files were committed as received in one commit (`29c53fd`, 18:25:31 UTC). Everything after that is small commits. The Claude Code session logs with these timestamps are kept and can be given to the judges.
+**When the code was written.** The window opened on 18 Dec 2026 at 18:00 UTC. The repository was created empty at 18:01:41 UTC (GitHub API `created_at`); the first commit, `8f8972e` at 18:04:13 UTC, holds only SPEC.md, a README skeleton and the licence. An agent does not type: it writes a whole file in one step. The builder's session log has the four core modules written as whole files at 18:08:46 (`reader.py`), 18:09:01 (`model.py`), 18:09:24 (`solve.py`) and 18:09:33 UTC (`proof.py`); they were committed as four logical commits a few seconds apart (`72157eb` to `b6dd052`, 18:10:04 to 18:10:06 UTC) once they ran. The checker author, a separate agent given only SPEC.md, started writing in its own folder at 18:07:22 UTC; its files were committed as received in one commit (`29c53fd`, 18:25:31 UTC). Everything after that is small commits. The Claude Code session logs with these timestamps are kept.
 
 **Who answers for it.** The registered participant named in the submission form submits the project and answers for it. Written questions from the judges are answered by the participant with the team's help (EXPLAIN.md, section 1).
 
