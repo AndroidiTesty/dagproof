@@ -76,8 +76,9 @@ jobs:
         run: |
           sha="$(cut -d' ' -f1 dist/SHA256SUMS)"
           # the notes are Markdown: commands in backticks. A quoted heredoc
-          # ('EOF') keeps the backticks as text (in a "..." string the shell
-          # would run them); @TAG@, @COMMIT@ and @SHA@ are filled in after it.
+          # ('EOF') keeps the backticks as text; @TAG@, @COMMIT@ and @SHA@ are
+          # filled in after it, unquoted in the replacement, because bash 3.2
+          # (macOS) keeps quotes there literally. The values are a tag and hex.
           # tests/test_ci_gate.py runs this step with a stand-in gh.
           notes="$(cat <<'EOF'
           One-file build of dagproof at @TAG@ (@COMMIT@), made by `tools/build_pyz.py` in this workflow after the full test suite passed. Run: `python dagproof.pyz <plan>`. Python 3.10+, standard library only.
@@ -87,9 +88,9 @@ jobs:
           Use it as a CI gate: copy `examples/ci/plan-gate.yml` and set `DAGPROOF_VERSION: @TAG@` and `DAGPROOF_SHA256: @SHA@`; a pull request that makes a plan late or cyclic turns red with `over` and `fix`. See `README.md` and `SPEC.md`.
           EOF
           )"
-          notes="${notes//@TAG@/"$GITHUB_REF_NAME"}"
-          notes="${notes//@COMMIT@/"$GITHUB_SHA"}"
-          notes="${notes//@SHA@/"$sha"}"
+          notes="${notes//@TAG@/$GITHUB_REF_NAME}"
+          notes="${notes//@COMMIT@/$GITHUB_SHA}"
+          notes="${notes//@SHA@/$sha}"
           gh release create "$GITHUB_REF_NAME" dist/dagproof.pyz dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
