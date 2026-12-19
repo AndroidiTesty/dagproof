@@ -16,7 +16,7 @@ Python 3.10 or later, standard library only, nothing to install.
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0: schedule, makespan 19, critical path
-python -m unittest                           # 236 tests, about 35 s
+python -m unittest                           # 237 tests, about 35 s
 ```
 
 15 slow tests are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs all of them in about 8 minutes ([Numbers](#numbers)).
@@ -176,7 +176,7 @@ Timings, measured on 18 Dec 2026: Windows 11, Python 3.12.10, a mini PC; the wor
 
 | What | Result |
 |---|---|
-| `python -m unittest` | 236 tests, 15 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6; measured with 230 tests, the 6 added since run in under 2 s) |
+| `python -m unittest` | 237 tests, 16 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6; measured with 230 tests, the 7 added since run in under 2 s or are slow) |
 | `python -m unittest` with `DAGPROOF_SLOW=1` | 230 tests (before `solve -o`), none skipped, OK; worst 504 s (495, 481, 504; it regenerates the big held-out files, round 2 alone about 95 s, and reads 20 over-limit cases line by line, about 90 s) |
 | `solve` on 100 000 tasks (`examples/make_big.py`, seed 1), exit 0 | 1.81 s |
 | `check` of that answer, exit 0 | 2.63 s |
@@ -184,7 +184,7 @@ Timings, measured on 18 Dec 2026: Windows 11, Python 3.12.10, a mini PC; the wor
 | `solve` / `check` on 16 MiB of `task a 0d after b` (932 067 tasks, over the limit) ending in an error, exit 2 | 0.49 s / 0.48 s (was 6.7 s / 12.7 s) |
 | the same with every line distinct (`task t<i> 0d after b`, 703 679 tasks) | 1.90 s / 1.96 s |
 
-The slow part of the default test run is the limit tests (200 000 tasks, 1 000 000 dependencies, the over-limit cases) and the held-out sets. Line coverage is not reported: the project uses no third-party packages, and coverage.py is one.
+The slow part of the default test run is the limit tests (200 000 tasks, 1 000 000 dependencies, the over-limit cases) and the held-out sets. Line coverage, measured with the standard library's `trace` (`python tools/line_coverage.py`, no third-party package): **96.8 %** of the executable lines of `dagproof/` (1 243 of 1 284) in the default run. Most of the rest is the `main` entry of `__main__.py`, which the tests run in a child process that `trace` does not see, so the number is a lower bound. The slow test `tests.test_coverage` fails below 95 %.
 
 ## Claims and the tests that prove them
 

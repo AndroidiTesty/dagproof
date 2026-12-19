@@ -160,7 +160,7 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 
 ## 6. The tests
 
-`python -m unittest` runs 236 tests, 15 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 35.2 s at worst of three, the slow run 504 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
+`python -m unittest` runs 237 tests, 16 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 35.2 s at worst of three, the slow run 504 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
 
 | File | What it proves |
 |---|---|
@@ -194,7 +194,7 @@ The full record is in `tests/heldout/PROVENANCE.md`; in short:
 - **A calendar** (weekends, holidays, time zones). README "Decisions": a calendar adds many rules that are not about precision, and no proof can check them. Whole days from day 0 keep every answer provable by addition.
 - **Resources and people.** With limited resources the problem becomes resource-constrained project scheduling, which is NP-hard in general, and a short certificate of optimality no longer exists. Every answer dagproof gives today can be checked in linear time; that is the point of the project.
 - **An `explain` command.** Our plan written before the window (not in this repository) listed `solve`, `check` and `explain`; it was cut so that the checker and the proofs could be finished. `python -m dagproof check` with its failure codes does part of that job.
-- **Line coverage.** Not reported, because coverage.py is a third-party package and the project uses the standard library only (README, "Numbers").
+- **Line coverage.** 96.8 % of the executable lines of `dagproof/`, measured with the standard library's `trace` (`tools/line_coverage.py`; README, "Numbers"). `tests.test_coverage` (slow) keeps it at 95 % or more.
 
 ## 9. Glossary
 
