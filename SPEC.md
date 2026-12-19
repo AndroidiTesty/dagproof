@@ -72,11 +72,12 @@ task release 0d after test
 
 ```
 python -m dagproof solve <plan>            # prints a JSON answer with its proof
+python -m dagproof solve <plan> -o <answer> # writes the same bytes to the file <answer>
 python -m dagproof check <plan> <answer>   # verifies an answer independently
 python -m dagproof <plan>                  # same as solve
 ```
 
-`<plan>` may be `-` for standard input.
+`<plan>` may be `-` for standard input. With `-o`, the answer is written to `<answer>` byte for byte as it would be printed (UTF-8, LF), so no shell re-encodes it; the exit code is the same. A file that cannot be written is a usage error (exit 3).
 
 | Exit code | solve | check |
 |---|---|---|
@@ -235,7 +236,7 @@ These answer the questions of the held-out round 2 author (`tests/heldout/round2
 
 - **What is checked is the proof, not who wrote it.** `check` accepts any answer whose statements are true. It does not require the earliest-start schedule (see 4.1), and it accepts a true `deadline` proof for a plan that also has a cycle: "the answer is the cycle" in 4.2 says what `solve` prints.
 - **Order.** The plan is read first: a broken plan gives exit 2 even if the answer file is not valid JSON. A missing or unreadable answer file is exit 3.
-- **The answer file.** UTF-8. A single byte order mark at the very start is accepted and ignored, as for plans. `NaN`, `Infinity` and `-Infinity` are not JSON (exit 3). Valid JSON that is not an object (an array, a number) is an invalid answer (exit 1).
+- **The answer file.** UTF-8. A single byte order mark at the very start is accepted and ignored, as for plans. A file that starts with a UTF-16 byte order mark (what `>` writes in Windows PowerShell 5.1) is not UTF-8: exit 3, and the message says so and names `solve -o`. `NaN`, `Infinity` and `-Infinity` are not JSON (exit 3). Valid JSON that is not an object (an array, a number) is an invalid answer (exit 1).
 - **Duplicate keys** in the top-level object or in `schedule` make the answer invalid (exit 1), not "not valid JSON": a task named twice does not appear "exactly once".
 - **Long integers.** An integer of any length is valid JSON. No value in a valid answer has more than 15 digits, so an integer with more than 20 digits where a number is required makes the answer invalid (exit 1), never exit 3. `-0` is the integer 0.
 - **Lists of tasks.** `cycle`, `chain` and `critical_path` must be non-empty; the elements of `cycle` and of `chain` are distinct.

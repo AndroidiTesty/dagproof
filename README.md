@@ -16,7 +16,7 @@ Python 3.10 or later, standard library only, nothing to install.
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0: schedule, makespan 19, critical path
-python -m unittest                           # 230 tests, about 35 s
+python -m unittest                           # 236 tests, about 35 s
 ```
 
 15 slow tests are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs all of them in about 8 minutes ([Numbers](#numbers)).
@@ -116,9 +116,11 @@ task release 0d after test
 `check` (SPEC 5) reads the plan with its own reader and verifies every statement of the answer: each task once, `end = start + duration`, no task before its dependencies, every limit kept, the makespan, and that the proof is a real chain or a real cycle in this plan. It accepts any valid schedule, not only the earliest-start one, because what proves the makespan is the critical path. It never calls the solver.
 
 ```
-python -m dagproof examples/release.plan > answer.json
+python -m dagproof solve examples/release.plan -o answer.json
 python -m dagproof check examples/release.plan answer.json      # accepted, exit 0
 ```
+
+`-o` writes the answer in UTF-8 whatever the shell; `> answer.json` gives the same bytes in bash, cmd and PowerShell 7, but Windows PowerShell 5.1 re-encodes it to UTF-16, which `check` rejects with a message that says so.
 
 ## graphlib baseline
 
@@ -191,8 +193,8 @@ Measured on 18 Dec 2026: Windows 11, Python 3.12.10, a mini PC; the worst of 3 r
 
 | What | Result |
 |---|---|
-| `python -m unittest` | 230 tests, 15 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6) |
-| `python -m unittest` with `DAGPROOF_SLOW=1` | 230 tests, none skipped, OK; worst 504 s (495, 481, 504; it regenerates the big held-out files, round 2 alone about 95 s, and reads 20 over-limit cases line by line, about 90 s) |
+| `python -m unittest` | 236 tests, 15 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6; measured with 230 tests, the 6 added since run in under 2 s) |
+| `python -m unittest` with `DAGPROOF_SLOW=1` | 230 tests (before `solve -o`), none skipped, OK; worst 504 s (495, 481, 504; it regenerates the big held-out files, round 2 alone about 95 s, and reads 20 over-limit cases line by line, about 90 s) |
 | `solve` on 100 000 tasks (`examples/make_big.py`, seed 1), exit 0 | 1.81 s |
 | `check` of that answer, exit 0 | 2.63 s |
 | `solve` / `check` on a 16 MiB file of blank lines ending in an error, exit 2 | 1.23 s / 1.67 s |

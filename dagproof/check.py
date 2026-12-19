@@ -509,10 +509,18 @@ def cli(plan_path, ans_path, stdin, stderr):
     try:
         if len(ans_bytes) > MAX_ANSWER_BYTES:
             _fail("C106", "the answer file is larger than 64 MiB")
+        if ans_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+            # Windows PowerShell 5.1 writes UTF-16 for `>` (#4186).
+            return _usage(stderr, "answer is not valid JSON: the file is UTF-16, "
+                          "not UTF-8 (Windows PowerShell 5.1 `>` writes UTF-16); "
+                          "write it with: python -m dagproof solve <plan> -o <answer>")
         try:
             text = ans_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as e:
+            return _usage(stderr, f"answer is not valid JSON: not valid UTF-8 at byte {e.start + 1}")
+        try:
             answer = load_answer(text)
-        except ValueError as e:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
+        except ValueError as e:  # JSONDecodeError is a ValueError
             return _usage(stderr, f"answer is not valid JSON: {e}")
         check(plan, answer)
     except CheckFail as e:

@@ -55,5 +55,66 @@ class RealProcess(unittest.TestCase):
         self.assertNotIn(b"Traceback", p.stderr)
 
 
+class AnswerFile(unittest.TestCase):
+    """`solve -o` and the answer files a shell writes (outside review, #4186:
+    Windows PowerShell 5.1 `>` writes UTF-16, and `check` used to print the
+    raw Python codec text)."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.plan = os.path.join(EXAMPLES, "release.plan")
+        self.ans = os.path.join(self.dir, "answer.json")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_solve_o_writes_the_same_utf8_bytes_and_check_accepts_them(self):
+        stdout = cli([self.plan]).stdout
+        p = cli(["solve", self.plan, "-o", self.ans])
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, b"", b""))
+        with open(self.ans, "rb") as f:
+            self.assertEqual(f.read(), stdout)
+        self.assertEqual(cli(["check", self.plan, self.ans]).returncode, 0)
+
+    def test_solve_o_keeps_the_exit_code_of_an_infeasible_plan(self):
+        p = cli(["solve", os.path.join(EXAMPLES, "loop.plan"), "-o", self.ans])
+        self.assertEqual(p.returncode, 1, p.stderr)
+        with open(self.ans, "rb") as f:
+            self.assertEqual(json.loads(f.read())["status"], "infeasible")
+
+    def test_solve_o_to_a_directory_is_a_usage_error(self):
+        p = cli(["solve", self.plan, "-o", self.dir])
+        self.assertEqual(p.returncode, 3)
+        self.assertIn(b"cannot write", p.stderr)
+        self.assertNotIn(b"Traceback", p.stderr)
+
+    def test_solve_o_without_a_file_is_a_usage_error(self):
+        self.assertEqual(cli(["solve", self.plan, "-o"]).returncode, 3)
+
+    def test_utf16_answer_says_so_and_how_to_fix_it(self):
+        stdout = cli([self.plan]).stdout
+        for data in (b"\xff\xfe" + stdout.decode("utf-8").encode("utf-16-le"),
+                     b"\xfe\xff" + stdout.decode("utf-8").encode("utf-16-be")):
+            with open(self.ans, "wb") as f:
+                f.write(data)
+            p = cli(["check", self.plan, self.ans])
+            self.assertEqual(p.returncode, 3)
+            err = p.stderr.decode("utf-8")
+            self.assertIn("UTF-16", err)
+            self.assertIn("-o <answer>", err)
+            self.assertNotIn("codec", err)
+
+    def test_invalid_utf8_answer_has_no_python_codec_text(self):
+        with open(self.ans, "wb") as f:
+            f.write(b'{"status": "feasible\x80"}')
+        p = cli(["check", self.plan, self.ans])
+        self.assertEqual(p.returncode, 3)
+        err = p.stderr.decode("utf-8")
+        self.assertIn("not valid UTF-8 at byte 21", err)
+        self.assertNotIn("codec", err)
+
+
 if __name__ == "__main__":
     unittest.main()

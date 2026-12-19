@@ -1,6 +1,6 @@
 """Command line (SPEC section 2).
 
-    python -m dagproof solve <plan>
+    python -m dagproof solve <plan> [-o <answer>]
     python -m dagproof check <plan> <answer>
     python -m dagproof <plan>                  (same as solve)
 
@@ -19,10 +19,11 @@ from .errors import (EXIT_BROKEN, EXIT_INFEASIBLE, EXIT_OK, EXIT_USAGE,
 # only, so `check` runs without them ever being loaded (tests/test_check.py,
 # Independence.test_check_runs_with_the_solver_modules_blocked).
 
-USAGE = """usage: python -m dagproof solve <plan>
+USAGE = """usage: python -m dagproof solve <plan> [-o <answer>]
        python -m dagproof check <plan> <answer>
        python -m dagproof <plan>
-<plan> may be - for standard input. See SPEC.md.
+<plan> may be - for standard input. -o writes the answer to a file in
+UTF-8 instead of standard output. See SPEC.md.
 """
 
 
@@ -54,14 +55,26 @@ def _reason(e):
     return "read error"
 
 
-def cmd_solve(path, stdin, stdout):
+def cmd_solve(path, stdin, stdout, out_path=None):
     from .model import load
     from .proof import render
     from .solve import Feasible, solve
     plan = load(read_input(path, stdin))
     result = solve(plan)
-    stdout.write(render(plan, result).encode("utf-8"))
-    stdout.flush()
+    data = render(plan, result).encode("utf-8")
+    if out_path is None:
+        stdout.write(data)
+        stdout.flush()
+    else:
+        # The shell does not re-encode the answer: Windows PowerShell 5.1
+        # writes UTF-16 for `>` (outside review, #4186).
+        try:
+            if os.path.isdir(out_path):
+                raise IsADirectoryError(out_path)
+            with open(out_path, "wb") as f:
+                f.write(data)
+        except (OSError, ValueError) as e:
+            raise UsageError("cannot write %s: %s" % (out_path, _reason(e)))
     return EXIT_OK if isinstance(result, Feasible) else EXIT_INFEASIBLE
 
 
@@ -89,8 +102,11 @@ def run(argv, stdin, stdout, stderr, ctx):
         _write(stdout, USAGE)
         return EXIT_OK
     if argv[0] == "solve":
+        if len(argv) == 4 and argv[2] == "-o":
+            ctx["path"] = argv[1]
+            return cmd_solve(argv[1], stdin, stdout, argv[3])
         if len(argv) != 2:
-            raise UsageError("solve takes exactly one <plan>")
+            raise UsageError("solve takes exactly one <plan> (and -o <answer>)")
         ctx["path"] = argv[1]
         return cmd_solve(argv[1], stdin, stdout)
     if argv[0] == "check":
