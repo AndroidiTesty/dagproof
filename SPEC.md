@@ -75,9 +75,10 @@ python -m dagproof solve <plan>            # prints a JSON answer with its proof
 python -m dagproof solve <plan> -o <answer> # writes the same bytes to the file <answer>
 python -m dagproof check <plan> <answer>   # verifies an answer independently
 python -m dagproof <plan>                  # same as solve
+python -m dagproof --help                  # the usage text on standard output, exit 0 (also -h)
 ```
 
-`<plan>` may be `-` for standard input. With `-o`, the answer is written to `<answer>` byte for byte as it would be printed (UTF-8, LF), so no shell re-encodes it; the exit code is the same. A file that cannot be written is a usage error (exit 3).
+`<plan>` may be `-` for standard input. With `-o`, the answer is written to `<answer>` byte for byte as it would be printed (UTF-8, LF), so no shell re-encodes it; the exit code is the same. A file that cannot be written is a usage error (exit 3). Usage errors print `dagproof: <message>` and the usage text on standard error; an answer file that is not valid JSON prints only the message, because the call itself was right.
 
 | Exit code | solve | check |
 |---|---|---|

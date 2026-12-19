@@ -222,6 +222,21 @@ class CommandLine(unittest.TestCase):
         p = os.path.join(EXAMPLES, "release.plan")
         self.assertEqual(run(["check", p, p]).code, 3)
 
+    def test_a_bad_answer_file_gets_one_line_not_the_usage_text(self):
+        # the arguments were right, so the usage text would only hide the reason
+        p = os.path.join(EXAMPLES, "release.plan")
+        r = run(["check", p, p])
+        self.assertEqual(r.err.count("\n"), 1, r.err)
+        self.assertTrue(r.err.startswith("dagproof: answer is not valid JSON"), r.err)
+        self.assertNotIn("usage:", r.err)
+        self.assertIn("usage:", run(["check", p]).err)       # a wrong call still shows it
+
+    def test_help_is_the_usage_text_on_stdout_exit_0(self):
+        for flag in ("--help", "-h"):
+            r = run([flag])
+            self.assertEqual((r.code, r.err), (0, ""))
+            self.assertTrue(r.out.startswith(b"usage: python -m dagproof solve"), r.out)
+
     def test_check_usage_errors_have_the_same_shape_as_solve(self):
         # outside test run 1: check printed "usage error: ..." without the usage text
         # and raw OS text such as "[Errno 2] No such file or directory"
@@ -233,7 +248,6 @@ class CommandLine(unittest.TestCase):
                          ["check", plan, missing],
                          ["check", plan, d],
                          ["check", d, plan],
-                         ["check", plan, plan],
                          ["check", "-", "-"]):
                 with self.subTest(argv=argv):
                     r = run(argv)

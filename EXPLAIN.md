@@ -1,6 +1,6 @@
 # How dagproof works
 
-A walk through every file of `dagproof/`, the algorithms, the checker, the tests and the held-out sets. It describes the code at commit `45e6885`, after the fixes from the second outside test run; later commits up to `d1f6a9c` changed no file in `dagproof/`, only tests, CI, the build tool and the README, so every line reference below still holds. Every statement below names the file, line or test it comes from, so you can check it instead of trusting it.
+A walk through every file of `dagproof/`, the algorithms, the checker, the tests and the held-out sets. Every line reference below was checked against the code at tag `v1.0` (the submitted version). Every statement below names the file, line or test it comes from, so you can check it instead of trusting it.
 
 ## 1. Who wrote this, and who answers for it
 
@@ -31,7 +31,7 @@ around both: __main__.py (command line, exit codes)
 
 - `solve` (`dagproof/__main__.py`, `cmd_solve`, line 58) reads at most 16 MiB + 1 byte, turns it into a `Plan` (`model.load`), solves it, and prints the answer, or with `solve <plan> -o <answer>` writes the same bytes to a file, so no shell re-encodes them (an outside run found that Windows PowerShell 5.1 `>` writes UTF-16). Exit 0 if feasible, 1 if infeasible. The solver modules (`reader`, `model`, `solve`, `proof`) are imported inside `cmd_solve` only.
 - `check` (`cmd_check`, line 81) hands both files to `dagproof/check.py`, which reads the plan with its own reader (`check_reader.py`) and accepts the answer only if every statement in it is true. Because of the lazy imports above, a `check` process never loads a solver module at all (section 5).
-- Anything wrong with the plan is a `PlanError` with a code, line and column (exit 2). Wrong arguments or an unreadable file is a `UsageError` (exit 3). Anything unexpected is `E900` with exit 2, never a traceback (`main`, lines 109–134).
+- Anything wrong with the plan is a `PlanError` with a code, line and column (exit 2). Wrong arguments or an unreadable file is a `UsageError` (exit 3). Anything unexpected is `E900` with exit 2, never a traceback (`main`, lines 141–166).
 
 The contract for all of it is `SPEC.md`. The program, the checker and both held-out sets were written against that file, not against each other.
 
@@ -41,13 +41,13 @@ The contract for all of it is `SPEC.md`. The program, the checker and both held-
 The package docstring and `__version__ = "0.1.0"`. Nothing else.
 
 ### `dagproof/__main__.py`: the command line
-- **What it does.** Parses `solve <plan>`, `check <plan> <answer>`, a bare `<plan>` (same as `solve`), `-h`, and `-` for standard input (`run`, lines 85–106).
+- **What it does.** Parses `solve <plan>`, `solve <plan> -o <answer>`, `check <plan> <answer>`, a bare `<plan>` (same as `solve`), `-h`, and `-` for standard input (`run`, lines 114–138).
 - **Why it is separate.** It is the only place that knows about processes: arguments, streams and exit codes. The solver and the checker never print or exit.
 - **Edges it guards.**
-  - It reads at most `MAX_FILE_BYTES + 1` bytes (`read_input`, line 29), so a huge file costs at most 16 MiB of memory before E104 stops it.
+  - It reads at most `MAX_FILE_BYTES + 1` bytes (`read_input`, line 30), so a huge file costs at most 16 MiB of memory before E104 stops it.
   - An unreadable path gives one human line, `dagproof: cannot read <path>: <reason>` (file not found, is a directory, permission denied, invalid path), never a Python exception name (`_reason`, line 44). `check` says the same words (`check.py`, `_cannot_read`, line 448); `tests.test_errors.CommandLine.test_unreadable_paths_have_one_message_in_solve_and_check` compares the two.
   - The standard streams are fetched inside the `try` (lines 115–119), so even a missing stream cannot produce a traceback.
-  - Output is encoded by the program itself with `backslashreplace` (`_write`, line 91), so the console code page cannot make an error message fail. `tests.test_cli_process.RealProcess.test_non_ascii_path_in_error_message` runs this in a real process.
+  - Output is encoded by the program itself with `backslashreplace` (`_write`, line 107), so the console code page cannot make an error message fail. `tests.test_cli_process.RealProcess.test_non_ascii_path_in_error_message` runs this in a real process.
   - A broken pipe is exit 3; Ctrl+C is 130 (lines 126, 140).
   - `check` is imported only when used (line 83), and the solver modules only in `cmd_solve`: neither path loads the other.
 - **Tests.** `tests.test_errors.CommandLine` (exit codes, usage errors, the `path:line:column: code` shape), `tests.test_errors.InternalError.test_e900_on_unexpected_exceptions`, and `tests/test_cli_process.py`, which runs `python -m dagproof` as a real process.
@@ -160,7 +160,7 @@ All of `solve.py` is iterative: no recursion anywhere, so a 50 000-task chain ca
 
 ## 6. The tests
 
-`python -m unittest` runs 237 tests, 16 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 35.2 s at worst of three, the slow run 504 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
+`python -m unittest` runs 239 tests, 16 of them skipped unless `DAGPROOF_SLOW=1` is set: the regeneration of the big round-2 held-out files, the 200 000-task chain of 10^9 days, the 100 000-task plan, the 16 MiB blank-line files and the over-limit cases read line by line (README, "Run it"). README, "Numbers": the default run takes 35.2 s at worst of three, the slow run 504 s. My own default run, with other work on the same machine, took 78 s. What each file is for:
 
 | File | What it proves |
 |---|---|

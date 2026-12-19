@@ -16,7 +16,7 @@ Python 3.10 or later, standard library only, nothing to install.
 git clone https://github.com/AndroidiTesty/dagproof
 cd dagproof
 python -m dagproof examples/release.plan     # exit 0: schedule, makespan 19, critical path
-python -m unittest                           # 237 tests, about 35 s
+python -m unittest                           # 239 tests, about 35 s
 ```
 
 15 slow tests are skipped by default; `DAGPROOF_SLOW=1 python -m unittest` runs all of them in about 8 minutes ([Numbers](#numbers)).
@@ -176,7 +176,7 @@ Timings, measured on 18 Dec 2026: Windows 11, Python 3.12.10, a mini PC; the wor
 
 | What | Result |
 |---|---|
-| `python -m unittest` | 237 tests, 16 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6; measured with 230 tests, the 7 added since run in under 2 s or are slow) |
+| `python -m unittest` | 239 tests, 16 skipped, OK; worst 35.2 s (35.2, 33.7, 33.6; measured with 230 tests, the 9 added since run in under 2 s or are slow) |
 | `python -m unittest` with `DAGPROOF_SLOW=1` | 230 tests (before `solve -o`), none skipped, OK; worst 504 s (495, 481, 504; it regenerates the big held-out files, round 2 alone about 95 s, and reads 20 over-limit cases line by line, about 90 s) |
 | `solve` on 100 000 tasks (`examples/make_big.py`, seed 1), exit 0 | 1.81 s |
 | `check` of that answer, exit 0 | 2.63 s |

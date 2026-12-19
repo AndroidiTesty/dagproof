@@ -4,14 +4,14 @@ Error order follows SPEC 1.5: E104 (size, checked on the raw bytes before
 decoding), then line by line in file order the text errors (E100-E103, E107,
 from lines()) and syntax errors (E110-E114, from parse_line); within one
 line a text error wins over a syntax error (the text of the line is not
-valid, so its syntax means nothing; see stavba question Q1).
+valid, so its syntax means nothing: a parse of broken text names a symptom).
 
 Columns are 1-based and count characters (code points) of the line after the
 byte order mark is removed.
 
 Blank and comment-only lines are skipped by regular expressions over the
 whole text, never one Python step per line: a 16 MiB file of empty lines
-takes about a second (outside test run 1 measured 28 s before).
+takes about a second (a per-line Python loop took 28 s).
 """
 
 import re
@@ -346,7 +346,7 @@ def statements(data):
 
 
 # ------------------------------------------------- files over a count limit
-# (outside test run 2) Past 200 000 tasks or 1 000 000 dependencies the answer is
+# Why a prepass: past 200 000 tasks or 1 000 000 dependencies the answer is
 # E105 or E106, unless a line holds a line error, which is reported first
 # (SPEC 1.5). Reading all lines of such a file one by one took 6.7 s for
 # 16 MiB; here every distinct line is classified once. _PLAIN_LINE accepts

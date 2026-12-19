@@ -42,7 +42,7 @@ def read_input(path, stdin):
 
 
 def _reason(e):
-    """A human reason, never a Python exception name (outside test run 2); the
+    """A human reason, never a Python exception name (users read it); the
     checker says the same words (check.py, _cannot_read)."""
     if isinstance(e, FileNotFoundError):
         return "file not found"
@@ -67,7 +67,7 @@ def cmd_solve(path, stdin, stdout, out_path=None):
         stdout.flush()
     else:
         # The shell does not re-encode the answer: Windows PowerShell 5.1
-        # writes UTF-16 for `>` (outside review, #4186).
+        # writes UTF-16 for `>`, which check would then reject.
         try:
             if os.path.isdir(out_path):
                 raise IsADirectoryError(out_path)
@@ -81,11 +81,27 @@ def cmd_solve(path, stdin, stdout, out_path=None):
 def cmd_check(plan_path, answer_path, stdin, stdout, stderr):
     # The checker has its own plan reader and never calls the solver.
     from .check import cli
-    code = cli(plan_path, answer_path, stdin, stderr)
-    if code == EXIT_USAGE:
-        # the checker printed "dagproof: <message>"; add the usage text, as solve does
+    err = _Seen(stderr)
+    code = cli(plan_path, answer_path, stdin, err)
+    if code == EXIT_USAGE and b"answer is not valid JSON" not in err.seen:
+        # the checker printed "dagproof: <message>"; add the usage text, as solve
+        # does, but not when the arguments were right and only the file is wrong
         _write(stderr, USAGE)
     return code
+
+
+class _Seen:
+    """Passes writes through and keeps a copy, to tell what the checker said."""
+
+    def __init__(self, stream):
+        self.stream, self.seen = stream, b""
+
+    def write(self, data):
+        self.seen += data
+        return self.stream.write(data)
+
+    def flush(self):
+        self.stream.flush()
 
 
 def _write(stream, text):
